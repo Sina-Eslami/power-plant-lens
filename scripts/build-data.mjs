@@ -1,0 +1,301 @@
+/**
+ * build-data.mjs: preprocessing pipeline (raw CSV → compact JSON for the browser).
+ *
+ * Runs automatically before `npm run dev` and `npm run build` (see package.json),
+ * so the generated files in public/data/ can never go stale relative to the raw
+ * data, and never need to be committed. Run it on its own with `npm run data`.
+ *
+ * Inputs
+ *   data/globalpowerplantdatabasev130/global_power_plant_database.csv  (WRI GPPD v1.3.0)
+ *   node_modules/world-atlas/countries-50m.json                         (Natural Earth via world-atlas)
+ *
+ * Outputs (public/data/)
+ *   world.topo.json     country geometry, ids rewritten to ISO 3166-1 alpha-3
+ *   countries.json      one summary per country (plant count, MW, MW per fuel group, …)
+ *   plants/<ISO3>.json  one record per plant, only the fields the UI needs;
+ *                       loaded on demand so the globe never downloads all ~35k plants
+ *   meta.json           dataset-level facts used by legends and coverage notes
+ *   match-report.json   every country that did not match cleanly between the two sources
+ *
+ * Why 50m geometry and not 110m: the 110m file drops small states that DO have
+ * plants in the database (Singapore, Bahrain, Mauritius, Saint Lucia, Cabo Verde).
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { csvParse } from 'd3-dsv';
+import { geoArea, geoCentroid, geoContains } from 'd3';
+import { feature as topoFeature } from 'topojson-client';
+import { topology } from 'topojson-server';
+import { FUEL_GROUPS, fuelGroupOf, isKnownFuel } from '../src/data/fuel.js';
+
+const require = createRequire(import.meta.url);
+const isoCountries = require('i18n-iso-countries');
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CSV_PATH = path.join(ROOT, 'data/globalpowerplantdatabasev130/global_power_plant_database.csv');
+const ATLAS_PATH = require.resolve('world-atlas/countries-50m.json');
+const OUT_DIR = path.join(ROOT, 'public/data');
+
+/**
+ * world-atlas features that carry no ISO numeric id, matched by their Natural
+ * Earth name. Kosovo has no ISO 3166 code; the GPPD uses the non-standard "KOS".
+ */
+const NAME_OVERRIDES = { Kosovo: 'KOS' };
+
+/**
+ * Display-name fixes for GPPD `country_long` values. Kept minimal: one typo and
+ * two countries whose official English names changed (the old names stay
+ * searchable as aliases in src/components/CountrySearch/aliases.js).
+ */
+const DISPLAY_NAMES = {
+  CIV: "Côte d'Ivoire", // GPPD: "Cote DIvoire"
+  SWZ: 'Eswatini',      // GPPD: "Swaziland" (renamed 2018)
+  MKD: 'North Macedonia', // GPPD: "Macedonia" (renamed 2019)
+};
+
+const round = (x, digits) => {
+  const f = 10 ** digits;
+  return Math.round(x * f) / f;
+};
+const polygonsOf = (geom) =>
+  !geom ? [] : geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
+
+// ---------------------------------------------------------------------------
+// 1. Plants
+// ---------------------------------------------------------------------------
+const rows = csvParse(fs.readFileSync(CSV_PATH, 'utf8'));
+const unknownFuels = {};
+/** @type {Map<string, {name: string, plants: any[]}>} */
+const byCountry = new Map();
+
+for (const r of rows) {
+  if (!isKnownFuel(r.primary_fuel)) unknownFuels[r.primary_fuel] = (unknownFuels[r.primary_fuel] ?? 0) + 1;
+
+  // commissioning_year: ~50% missing; kept as null (the UI says "unknown",
+  // never a guess). Some values are fractional because WRI weights them by
+  // unit capacity; we round for display and flag that it is a weighted value.
+  let year = null;
+  let yearWeighted = false;
+  if (r.commissioning_year.trim() !== '') {
+    const y = +r.commissioning_year;
+    year = Math.round(y);
+    yearWeighted = Math.abs(y - year) > 1e-6;
+  }
+
+  const plant = {
+    id: r.gppd_idnr,
+    name: r.name,
+    lat: round(+r.latitude, 4), // 4 decimals ≈ 11 m, well below on-screen precision
+    lon: round(+r.longitude, 4),
+    mw: round(+r.capacity_mw, 3),
+    fuel: r.primary_fuel, // raw value, shown in tooltip
+    group: fuelGroupOf(r.primary_fuel),
+    year,
+    owner: r.owner.trim() || null,
+  };
+  if (yearWeighted) plant.yearWeighted = true;
+
+  if (!byCountry.has(r.country)) byCountry.set(r.country, { name: r.country_long, plants: [] });
+  byCountry.get(r.country).plants.push(plant);
+}
+
+// ---------------------------------------------------------------------------
+// 2. Geometry: rewrite world-atlas ids (ISO numeric) to ISO alpha-3
+// ---------------------------------------------------------------------------
+const atlas = JSON.parse(fs.readFileSync(ATLAS_PATH, 'utf8'));
+const features = topoFeature(atlas, atlas.objects.countries).features;
+const report = {
+  source: { plants: path.relative(ROOT, CSV_PATH), geometry: 'world-atlas@2 countries-50m (Natural Earth)' },
+  matchedByIsoNumeric: 0,
+  matchedByName: [],
+  splitFromHost: [],
+  sharedWithHost: [],
+  gppdCountriesWithoutGeometry: [],
+  geometryWithoutIsoCode: [],
+  geometryWithoutPlants: [],
+  unknownFuelValues: unknownFuels,
+};
+
+for (const f of features) {
+  const alpha3 = f.id ? isoCountries.numericToAlpha3(f.id) : undefined;
+  const name = f.properties.name;
+  if (alpha3) {
+    f.id = alpha3;
+    report.matchedByIsoNumeric++;
+  } else if (NAME_OVERRIDES[name]) {
+    f.id = NAME_OVERRIDES[name];
+    report.matchedByName.push({ iso3: f.id, featureName: name });
+  } else {
+    // Non-ISO entities (Somaliland, N. Cyprus, …) get a clearly synthetic id
+    // so they can still be hovered ("no data") but never collide with ISO codes.
+    f.id = '_' + name.toUpperCase().replace(/[^A-Z]+/g, '_');
+    report.geometryWithoutIsoCode.push({ featureName: name, assignedId: f.id });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 3. GPPD countries that have no geometry of their own (e.g. French Guiana is
+//    part of France's MultiPolygon in Natural Earth). For each polygon that
+//    contains this country's plants:
+//      - no host plants inside → MOVE the polygon to a new feature;
+//      - host plants inside too → the source data codes the same territory
+//        under two countries (GPPD lists French Guiana plants under both FRA
+//        and GUF). We then COPY the polygon into a separate `territories`
+//        layer: the globe keeps it as part of the host, and the country view
+//        of the territory still gets a proper outline. Nothing is merged or
+//        re-coded; the overlap is reported.
+// ---------------------------------------------------------------------------
+const featureById = new Map(features.map((f) => [f.id, f]));
+const territories = [];
+for (const [iso3, c] of byCountry) {
+  if (featureById.has(iso3)) continue;
+  const moved = [];
+  const copied = [];
+  for (const host of features) {
+    const hostPlants = byCountry.get(host.id)?.plants ?? [];
+    const keep = [];
+    for (const poly of polygonsOf(host.geometry)) {
+      const g = { type: 'Polygon', coordinates: poly };
+      const inside = (p) => geoContains(g, [p.lon, p.lat]);
+      const mine = c.plants.filter(inside).length;
+      const theirs = mine ? hostPlants.filter(inside).length : 0;
+      if (mine && !theirs) {
+        moved.push(poly);
+        report.splitFromHost.push({ iso3, host: host.id, plantsInside: mine });
+        continue;
+      }
+      if (mine && theirs) {
+        copied.push(poly);
+        report.sharedWithHost.push({ iso3, host: host.id, plantsInside: mine, hostPlantsInside: theirs });
+      }
+      keep.push(poly);
+    }
+    host.geometry = { type: 'MultiPolygon', coordinates: keep };
+  }
+  const make = (coords) => ({ type: 'Feature', id: iso3, properties: { name: c.name }, geometry: { type: 'MultiPolygon', coordinates: coords } });
+  if (moved.length) {
+    const f = make(moved);
+    features.push(f);
+    featureById.set(iso3, f);
+  } else if (copied.length) {
+    const f = make(copied);
+    territories.push(f);
+    featureById.set(iso3, f);
+  } else {
+    // Still unmatched: the country view falls back to a map fitted to the plants.
+    report.gppdCountriesWithoutGeometry.push({ iso3, name: c.name, plants: c.plants.length });
+  }
+}
+const onGlobe = new Set(features.map((f) => f.id));
+
+// ---------------------------------------------------------------------------
+// 4. Country summaries
+// ---------------------------------------------------------------------------
+/** Centre used by the globe's "rotate to country" animation: the centroid of
+ *  the largest polygon, so e.g. the USA centres on the contiguous states
+ *  rather than somewhere pulled toward Alaska. */
+function centerOf(f, plants) {
+  const polys = polygonsOf(f?.geometry);
+  if (polys.length) {
+    let best = null;
+    let bestArea = -1;
+    for (const poly of polys) {
+      const g = { type: 'Polygon', coordinates: poly };
+      const a = geoArea(g);
+      if (a > bestArea) [best, bestArea] = [g, a];
+    }
+    return geoCentroid(best).map((v) => round(v, 3));
+  }
+  if (plants?.length) return geoCentroid({ type: 'MultiPoint', coordinates: plants.map((p) => [p.lon, p.lat]) }).map((v) => round(v, 3));
+  return null;
+}
+
+const countries = [];
+for (const [iso3, c] of byCountry) {
+  const groups = Object.fromEntries(FUEL_GROUPS.map((g) => [g.key, { plants: 0, mw: 0 }]));
+  let mw = 0;
+  let yearKnown = 0;
+  let ownerKnown = 0;
+  for (const p of c.plants) {
+    groups[p.group].plants++;
+    groups[p.group].mw += p.mw;
+    mw += p.mw;
+    if (p.year !== null) yearKnown++;
+    if (p.owner) ownerKnown++;
+  }
+  for (const g of Object.values(groups)) g.mw = round(g.mw, 1);
+  countries.push({
+    iso3,
+    name: DISPLAY_NAMES[iso3] ?? c.name,
+    sourceName: c.name,
+    plants: c.plants.length,
+    mw: round(mw, 1),
+    groups,
+    yearKnown,
+    ownerKnown,
+    hasGeometry: featureById.has(iso3),
+    onGlobe: onGlobe.has(iso3), // false → only reachable via search
+    center: centerOf(featureById.get(iso3), c.plants),
+  });
+}
+// Geometry-only countries: listed so the globe and search can show "no data".
+for (const f of features) {
+  if (byCountry.has(f.id)) continue;
+  report.geometryWithoutPlants.push({ id: f.id, name: f.properties.name });
+  countries.push({ iso3: f.id, name: f.properties.name, sourceName: null, plants: 0, mw: 0, groups: null, yearKnown: 0, ownerKnown: 0, hasGeometry: true, onGlobe: true, center: centerOf(f) });
+}
+countries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+
+// ---------------------------------------------------------------------------
+// 5. Write outputs
+// ---------------------------------------------------------------------------
+fs.rmSync(OUT_DIR, { recursive: true, force: true }); // generated folder only
+fs.mkdirSync(path.join(OUT_DIR, 'plants'), { recursive: true });
+const write = (rel, obj) => fs.writeFileSync(path.join(OUT_DIR, rel), JSON.stringify(obj));
+
+for (const f of [...features, ...territories]) f.properties = { name: f.properties.name };
+const fc = (fs_) => ({ type: 'FeatureCollection', features: fs_ });
+write('world.topo.json', topology({ countries: fc(features), territories: fc(territories) }, 1e5));
+write('countries.json', countries);
+for (const [iso3, c] of byCountry) {
+  // Sorted large → small: the renderer draws in this order so small plants end
+  // up on top and are never hidden beneath large ones.
+  write(`plants/${iso3}.json`, c.plants.sort((a, b) => b.mw - a.mw));
+}
+
+const all = [...byCountry.values()].flatMap((c) => c.plants);
+write('meta.json', {
+  dataset: 'Global Power Plant Database',
+  publisher: 'World Resources Institute (WRI)',
+  version: '1.3.0',
+  releaseDate: '2021-06-02',
+  license: 'CC BY 4.0',
+  url: 'https://datasets.wri.org/dataset/globalpowerplantdatabase',
+  // Stated in the dataset README; not something we computed.
+  coverageNote: 'Grid-scale plants (≥ 1 MW) only; the database covers about 72% of world generating capacity (WRI).',
+  plants: all.length,
+  countries: byCountry.size,
+  totalMw: round(all.reduce((s, p) => s + p.mw, 0), 1),
+  maxPlantMw: Math.max(...all.map((p) => p.mw)),
+  minPlantMw: Math.min(...all.map((p) => p.mw)),
+});
+report.geometryWithoutPlants.sort((a, b) => a.name.localeCompare(b.name));
+write('match-report.json', report);
+
+// ---------------------------------------------------------------------------
+// 6. Console summary (the examiners / teammates see this on every `npm run dev`)
+// ---------------------------------------------------------------------------
+const log = (...a) => console.log('[data]', ...a);
+log(`${all.length} plants in ${byCountry.size} countries → public/data/`);
+log(`geometry matched by ISO numeric code: ${report.matchedByIsoNumeric} features`);
+for (const m of report.matchedByName) log(`matched by name: ${m.featureName} → ${m.iso3}`);
+for (const s of report.splitFromHost) log(`split ${s.iso3} out of ${s.host} geometry`);
+for (const s of report.sharedWithHost)
+  log(`${s.iso3} shares a polygon with ${s.host}: the source lists ${s.plantsInside} plants there as ${s.iso3} and ${s.hostPlantsInside} as ${s.host} (kept as-is; ${s.iso3} outline added as a territory layer)`);
+for (const g of report.gppdCountriesWithoutGeometry) log(`WARNING no geometry for ${g.iso3} ${g.name} (${g.plants} plants)`);
+log(`geometry without ISO code: ${report.geometryWithoutIsoCode.map((g) => g.featureName).join(', ') || 'none'}`);
+log(`countries/territories on the map without plant data: ${report.geometryWithoutPlants.length}`);
+if (Object.keys(unknownFuels).length) log('WARNING unknown fuel values (grouped as "other"):', unknownFuels);
