@@ -111,6 +111,7 @@ const report = {
   source: { plants: path.relative(ROOT, CSV_PATH), geometry: 'world-atlas@2 countries-50m (Natural Earth)' },
   matchedByIsoNumeric: 0,
   matchedByName: [],
+  mergedSameCode: [],
   splitFromHost: [],
   sharedWithHost: [],
   gppdCountriesWithoutGeometry: [],
@@ -134,6 +135,18 @@ for (const f of features) {
     f.id = '_' + name.toUpperCase().replace(/[^A-Z]+/g, '_');
     report.geometryWithoutIsoCode.push({ featureName: name, assignedId: f.id });
   }
+}
+
+// Natural Earth can give two map units the same ISO code (e.g. "Ashmore and
+// Cartier Is." also carries Australia's 036). Merge them into one feature so
+// every ISO3 code maps to exactly one shape.
+for (let i = features.length - 1; i >= 0; i--) {
+  const f = features[i];
+  const first = features.find((g) => g.id === f.id);
+  if (first === f) continue;
+  first.geometry = { type: 'MultiPolygon', coordinates: [...polygonsOf(first.geometry), ...polygonsOf(f.geometry)] };
+  report.mergedSameCode.push({ iso3: f.id, kept: first.properties.name, merged: f.properties.name });
+  features.splice(i, 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -292,6 +305,7 @@ const log = (...a) => console.log('[data]', ...a);
 log(`${all.length} plants in ${byCountry.size} countries → public/data/`);
 log(`geometry matched by ISO numeric code: ${report.matchedByIsoNumeric} features`);
 for (const m of report.matchedByName) log(`matched by name: ${m.featureName} → ${m.iso3}`);
+for (const m of report.mergedSameCode) log(`merged "${m.merged}" into ${m.iso3} (${m.kept}): same ISO code`);
 for (const s of report.splitFromHost) log(`split ${s.iso3} out of ${s.host} geometry`);
 for (const s of report.sharedWithHost)
   log(`${s.iso3} shares a polygon with ${s.host}: the source lists ${s.plantsInside} plants there as ${s.iso3} and ${s.hostPlantsInside} as ${s.host} (kept as-is; ${s.iso3} outline added as a territory layer)`);
