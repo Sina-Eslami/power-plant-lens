@@ -1,0 +1,88 @@
+/**
+ * Design tokens: the ONLY place UI colours, type and spacing are defined.
+ *
+ * Principle: a calm, neutral base so that colour is reserved for data.
+ *   - Neutrals are warm greys: map land and chrome recede behind the plants.
+ *   - Exactly one accent (indigo) marks selection, focus and interactive state.
+ *     It is deliberately not one of the Okabe–Ito fuel hues, so "selected"
+ *     can never be read as a fuel type.
+ *   - Fuel colours are data colours and live in src/data/fuel.js, not here.
+ * D3 code reads these values at runtime through src/design/tokens.js, so canvas
+ * and SVG drawings stay in sync with the CSS.
+ *
+ * Contrast (WCAG 2.1 AA, checked against --color-surface #ffffff):
+ *   --color-ink        #1c1e22  16.7:1
+ *   --color-ink-muted  #545862   7.1:1
+ *   --color-ink-subtle #6a6e76   5.1:1 (4.6:1 on --color-bg)  (smallest text never uses anything paler)
+ *   --color-accent     #3d3fb8   8.1:1
+ */
+:root {
+  /* Neutrals */
+  --color-bg: #f5f4f0;
+  --color-surface: #ffffff;
+  --color-ink: #1c1e22;
+  --color-ink-muted: #545862;
+  --color-ink-subtle: #6a6e76;
+  --color-rule: #e4e2dc;
+  --color-rule-strong: #cfccc4;
+
+  /* Single accent: selection, focus, active option */
+  --color-accent: #3d3fb8;
+  --color-accent-strong: #2a2c8c;
+  --color-accent-soft: #e9e9f8;
+
+  /* Maps: globe */
+  --color-ocean: #edf0f3;
+  --color-ocean-shade: #d9dfe5;
+  --color-graticule: #dde2e8;
+  --color-land: #d3cfc6;
+  --color-land-hover: #aaa498;
+  --color-land-nodata: #ece9e3;
+  --color-hatch: #c9c5bc;
+  --color-border-land: #ffffff;
+
+  /* Maps: country view */
+  --color-map-water: #f7f8f9;
+  --color-map-neighbour: #efede8;
+  --color-map-neighbour-edge: #dcd9d2;
+  --color-map-focus: #e2ded5;
+  --color-map-focus-edge: #a39e93;
+  --color-plant-stroke: rgba(20, 20, 24, 0.55);
+
+  /* Type: system stack (no web-font download needed offline); tabular figures for numbers */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --text-xs: 0.75rem;   /* 12px: captions, legends */
+  --text-sm: 0.8125rem; /* 13px: secondary UI */
+  --text-md: 0.9375rem; /* 15px: body */
+  --text-lg: 1.125rem;  /* 18px: panel titles */
+  --text-xl: 1.625rem;  /* 26px: country name */
+  --leading-tight: 1.2;
+  --leading: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 550;
+  --weight-bold: 680;
+
+  /* Spacing: 4px base */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --shadow-pop: 0 6px 24px rgba(28, 30, 34, 0.12), 0 1px 3px rgba(28, 30, 34, 0.08);
+
+  /* Motion: short and functional */
+  --duration-fast: 120ms;
+  --duration: 220ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration: 0ms;
+  }
+}

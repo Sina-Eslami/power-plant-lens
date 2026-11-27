@@ -1,0 +1,96 @@
+/**
+ * DataProvider: loads the dataset-wide files once and shares them with every view.
+ *
+ * Loaded up front (small): world geometry, per-country summaries, dataset meta.
+ * Loaded on demand (large): the plants of one country, via usePlants(iso3).
+ * Every view reads data from here and never fetches on its own, so a new view
+ * added later gets the same, already-loaded data for free.
+ */
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { feature, mesh } from 'topojson-client';
+
+const DataContext = createContext(null);
+const url = (file) => `${import.meta.env.BASE_URL}data/${file}`;
+
+async function getJson(file) {
+  const res = await fetch(url(file));
+  if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
+  return res.json();
+}
+
+export function DataProvider({ children }) {
+  const [state, setState] = useState({ status: 'loading', data: null, error: null });
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([getJson('world.topo.json'), getJson('countries.json'), getJson('meta.json')])
+      .then(([topo, countryList, meta]) => {
+        if (cancelled) return;
+        const countries = feature(topo, topo.objects.countries).features;
+        const territories = feature(topo, topo.objects.territories).features;
+        setState({
+          status: 'ready',
+          error: null,
+          data: {
+            meta,
+            countryList, // sorted by name
+            countryById: new Map(countryList.map((c) => [c.iso3, c])),
+            /** Features drawn on the globe (one per map unit). */
+            globeFeatures: countries,
+            /** Geometry lookup for the country view; includes territory outlines that are not separate globe units. */
+            featureById: new Map([...countries, ...territories].map((f) => [f.id, f])),
+            /** Shared borders only (drawn once, not twice per neighbour pair). */
+            borders: mesh(topo, topo.objects.countries, (a, b) => a !== b),
+          },
+        });
+      })
+      .catch((error) => !cancelled && setState({ status: 'error', data: null, error }));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return <DataContext.Provider value={state}>{children}</DataContext.Provider>;
+}
+
+export function useDataState() {
+  return useContext(DataContext);
+}
+
+/** Use inside components rendered only once data is ready. */
+export function useData() {
+  return useContext(DataContext).data;
+}
+
+const plantCache = new Map();
+
+/**
+ * Plants of one country (sorted large → small by the build script).
+ * Cached per session, so switching back and forth between countries is instant.
+ */
+export function usePlants(iso3) {
+  const { countryById } = useData();
+  const country = iso3 ? countryById.get(iso3) : null;
+  const hasPlants = !!country && country.plants > 0;
+  const [result, setResult] = useState({ iso3: null, status: 'idle', plants: [] });
+
+  useEffect(() => {
+    if (!iso3) return setResult({ iso3, status: 'idle', plants: [] });
+    if (!hasPlants) return setResult({ iso3, status: 'ready', plants: [] });
+    if (plantCache.has(iso3)) return setResult({ iso3, status: 'ready', plants: plantCache.get(iso3) });
+    let cancelled = false;
+    setResult({ iso3, status: 'loading', plants: [] });
+    getJson(`plants/${iso3}.json`)
+      .then((plants) => {
+        plantCache.set(iso3, plants);
+        if (!cancelled) setResult({ iso3, status: 'ready', plants });
+      })
+      .catch((error) => !cancelled && setResult({ iso3, status: 'error', plants: [], error }));
+    return () => {
+      cancelled = true;
+    };
+  }, [iso3, hasPlants]);
+
+  // Never return the previous country's plants while the next one loads.
+  return useMemo(() => (result.iso3 === iso3 ? result : { iso3, status: 'loading', plants: [] }), [result, iso3]);
+}

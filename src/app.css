@@ -1,0 +1,78 @@
+/* Global layout. Component styles live next to their component. */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: var(--leading);
+  color: var(--color-ink);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { text-wrap: balance; }
+
+.app { min-height: 100vh; display: flex; flex-direction: column; }
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-rule);
+}
+.app-title { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); letter-spacing: -0.01em; }
+.app-subtitle { margin: 0; font-size: var(--text-sm); color: var(--color-ink-muted); }
+
+/* Desktop: globe and country view side by side; narrow screens: stacked. */
+.app-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(300px, 5fr) minmax(0, 8fr);
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-4) var(--space-5);
+}
+@media (max-width: 960px) {
+  .app-main { grid-template-columns: minmax(0, 1fr); padding: var(--space-3); }
+  .app-header { padding: var(--space-3); }
+}
+
+.panel {
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-md);
+}
+@media (max-width: 960px) { .panel { padding: var(--space-3); } }
+.panel-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-3); }
+.panel-title { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); }
+.panel-hint { margin: 0; font-size: var(--text-xs); color: var(--color-ink-subtle); }
+
+.app-footer {
+  padding: var(--space-3) var(--space-5) var(--space-5);
+  font-size: var(--text-xs);
+  color: var(--color-ink-subtle);
+}
+.app-footer a { color: inherit; }
+
+.status-screen { display: grid; place-items: center; min-height: 100vh; padding: var(--space-5); text-align: center; color: var(--color-ink-muted); }
+.status-screen code { padding: 1px 4px; background: var(--color-surface); border: 1px solid var(--color-rule); border-radius: 4px; }
+
+.muted { color: var(--color-ink-subtle); }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }

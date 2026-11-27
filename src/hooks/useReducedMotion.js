@@ -1,0 +1,16 @@
+import { useEffect, useState } from 'react';
+
+const QUERY = '(prefers-reduced-motion: reduce)';
+
+/** True when the user asked the OS to minimise motion; animations then jump instead of tween. */
+export function useReducedMotion() {
+  const [reduced, setReduced] = useState(() => window.matchMedia?.(QUERY).matches ?? false);
+  useEffect(() => {
+    const mq = window.matchMedia?.(QUERY);
+    if (!mq) return undefined;
+    const onChange = () => setReduced(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return reduced;
+}

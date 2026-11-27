@@ -1,0 +1,41 @@
+.globe-wrap {
+  position: relative;
+  /* Square, as large as the panel allows, but never taller than the viewport. */
+  width: min(100%, 640px, max(68vh, 280px));
+  aspect-ratio: 1 / 1;
+  margin-inline: auto;
+}
+.globe-canvas {
+  display: block;
+  cursor: grab;
+  touch-action: none; /* we handle pinch / drag ourselves */
+}
+.globe-canvas.is-dragging { cursor: grabbing; }
+.globe-canvas:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+  border-radius: var(--radius-md);
+}
+
+.globe-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+.globe-legend li { display: flex; align-items: center; gap: 6px; }
+.legend-swatch {
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--color-rule-strong);
+}
+.legend-swatch.is-selected { background: var(--color-accent); box-shadow: none; }
+.legend-swatch.is-data { background: var(--color-land); }
+.legend-swatch.is-nodata {
+  background: repeating-linear-gradient(-45deg, var(--color-hatch) 0 1px, var(--color-land-nodata) 1px 4px);
+}
