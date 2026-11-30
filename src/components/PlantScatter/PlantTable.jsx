@@ -1,0 +1,104 @@
+/**
+ * Sortable plant detail table: the complement of the scatter plot (T4, T2).
+ * The scatter plot shows the distribution; the table gives exact values and a
+ * precise ranking by any attribute (lookup and sort, which a plot can't do),
+ * and it is the keyboard / screen-reader route to the same plants.
+ * Rows = brushed plants, or all visible plants when nothing is brushed.
+ * Hovering a row highlights the plant in the scatter plot and on the map.
+ */
+import { useMemo, useState } from 'react';
+import { FUEL_BY_KEY } from '../../data/fuel.js';
+import { capacityFactor, plantAge } from '../../data/derive.js';
+import { formatInt, formatPct } from '../../lib/format.js';
+
+const MAX_ROWS = 200;
+const COLUMNS = [
+  { key: 'name', label: 'Plant', value: (p) => p.name.toLowerCase(), type: 'text' },
+  { key: 'fuel', label: 'Fuel', value: (p) => FUEL_BY_KEY.get(p.group).label, type: 'text' },
+  { key: 'mw', label: 'MW', value: (p) => p.mw, type: 'num' },
+  { key: 'age', label: 'Age 2017', value: (p) => plantAge(p), type: 'num' },
+  { key: 'cf', label: 'Cap. factor', value: (p) => capacityFactor(p)?.value ?? null, type: 'num' },
+];
+
+export default function PlantTable({ plants, iso3, basketIds, hoveredId, actions, onTip }) {
+  const [sort, setSort] = useState({ key: 'mw', dir: -1 });
+  const sorted = useMemo(() => {
+    const col = COLUMNS.find((c) => c.key === sort.key);
+    // Missing values (unknown age, no generation) always sort LAST, in either direction:
+    // they are unknown, not small.
+    return [...plants].sort((a, b) => {
+      const va = col.value(a);
+      const vb = col.value(b);
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir;
+    });
+  }, [plants, sort]);
+  const rows = sorted.slice(0, MAX_ROWS);
+
+  const header = (c) => {
+    const active = sort.key === c.key;
+    return (
+      <th key={c.key} scope="col" aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'} className={c.type === 'num' ? 'is-num' : ''}>
+        <button type="button" onClick={() => setSort({ key: c.key, dir: active ? -sort.dir : c.type === 'num' ? -1 : 1 })}>
+          {c.label}
+          <span aria-hidden="true" className="sort-icon">{active ? (sort.dir === 1 ? '▲' : '▼') : ''}</span>
+        </button>
+      </th>
+    );
+  };
+
+  return (
+    <div className="plant-table-wrap">
+      <table className="plant-table">
+        <caption className="sr-only">Plants, sortable; {rows.length < plants.length ? `first ${rows.length} of ${plants.length}` : `${plants.length} plants`}</caption>
+        <thead>
+          <tr>
+            {COLUMNS.map(header)}
+            <th scope="col" className="is-num">Basket</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => {
+            const cf = capacityFactor(p);
+            const age = plantAge(p);
+            const g = FUEL_BY_KEY.get(p.group);
+            return (
+              <tr
+                key={p.id}
+                className={p.id === hoveredId ? 'is-hovered' : ''}
+                onPointerEnter={(e) => {
+                  actions.setHoveredPlant(p.id);
+                  onTip(null);
+                  void e;
+                }}
+                onPointerLeave={() => actions.setHoveredPlant(null)}
+              >
+                <td className="name" title={p.name}>{p.name}</td>
+                <td><span className="swatch" style={{ background: g.color }} aria-hidden="true" />{g.label}</td>
+                <td className="is-num">{formatInt(p.mw)}</td>
+                <td className={age == null ? 'is-num muted' : 'is-num'}>{age == null ? 'unknown' : age < 0 ? 'after' : age}</td>
+                <td className={cf ? 'is-num' : 'is-num muted'}>
+                  {cf ? formatPct(cf.value) : '–'}
+                  {cf?.source === 'estimated' && <abbr title="Estimated by WRI (no reported generation)" className="est">E</abbr>}
+                  {cf?.outOfRange && <span title="Outside 0–100%: data error" className="warn"> ⚠</span>}
+                </td>
+                <td className="is-num">
+                  <input
+                    type="checkbox"
+                    checked={basketIds.has(p.id)}
+                    onChange={() => actions.toggleBasket(p.id, iso3)}
+                    aria-label={`${p.name} in phase-out basket`}
+                  />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {plants.length > MAX_ROWS && <p className="legend-note">Showing the first {MAX_ROWS} of {formatInt(plants.length)} plants in this order. Brush or sort to see others.</p>}
+      <p className="legend-note">E = capacity factor based on WRI’s estimated generation · ⚠ = impossible value (outside 0–100%), shown as recorded.</p>
+    </div>
+  );
+}

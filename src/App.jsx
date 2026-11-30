@@ -13,6 +13,7 @@ import Globe from './components/Globe/Globe.jsx';
 import CountryView from './components/CountryView/CountryView.jsx';
 import ComparisonBar from './components/ComparisonBar/ComparisonBar.jsx';
 import CountryComparison from './components/CountryComparison/CountryComparison.jsx';
+import PlantScatter from './components/PlantScatter/PlantScatter.jsx';
 
 export default function App() {
   const { status, data, error } = useDataState();
@@ -48,6 +49,7 @@ export default function App() {
         <main className="app-main">
           <Globe />
           <CountryView />
+          <PlantScatter />
           <CountryComparison />
         </main>
         <footer className="app-footer">

@@ -1,7 +1,7 @@
 .globe-wrap {
   position: relative;
   /* Square, as large as the panel allows, but never taller than the viewport. */
-  width: min(100%, 600px, max(60vh, 280px));
+  width: min(100%, 480px, max(48vh, 280px)); /* smaller: the plant scatter shares this column */
   aspect-ratio: 1 / 1;
   margin-inline: auto;
 }

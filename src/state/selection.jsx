@@ -55,6 +55,11 @@ function reducer(state, action) {
       const has = state.basket.some((b) => b.id === action.id);
       return { ...state, basket: has ? state.basket.filter((b) => b.id !== action.id) : [...state.basket, { id: action.id, iso3: action.iso3 }] };
     }
+    case 'addManyToBasket': {
+      const have = new Set(state.basket.map((b) => b.id));
+      const add = action.ids.filter((id) => !have.has(id)).map((id) => ({ id, iso3: action.iso3 }));
+      return add.length ? { ...state, basket: [...state.basket, ...add] } : state;
+    }
     case 'removeFromBasket':
       return { ...state, basket: state.basket.filter((b) => b.id !== action.id) };
     case 'clearBasket':
@@ -123,6 +128,7 @@ export function SelectionProvider({ children, isValid = () => true }) {
       /** ids: array of plant ids, [] for "brush matched nothing", null to clear. */
       setBrushed: (ids) => dispatch({ type: 'setBrushed', ids }),
       toggleBasket: (id, iso3) => dispatch({ type: 'toggleBasket', id, iso3 }),
+      addManyToBasket: (ids, iso3) => dispatch({ type: 'addManyToBasket', ids, iso3 }),
       removeFromBasket: (id) => dispatch({ type: 'removeFromBasket', id }),
       /** Without iso3: empty the whole basket; with iso3: only that country's plants. */
       clearBasket: (iso3) => dispatch({ type: 'clearBasket', iso3 }),
