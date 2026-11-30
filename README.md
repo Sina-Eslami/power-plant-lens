@@ -421,7 +421,7 @@ Generated on every run; current result:
 - **Canvas for plants and the globe**: the USA has 9,833 plants and the globe has about 240 detailed shapes, both redrawn every frame while zooming or rotating. Canvas keeps this at about 2 ms per frame (measured: 9,833 US plants on a retina screen). Hit-testing uses a `d3.quadtree` for plants and `projection.invert` + `d3.geoContains` for countries. Static map context and legends stay in SVG.
 - **Semantic zoom**: zooming moves plants apart but keeps circle sizes, so overlapping plants separate and the size legend stays valid.
 - **Draw order**: plants are drawn largest first, so small plants on top are never hidden. Hover picks the top-most circle.
-- **Globe rotation**: versor (quaternion) dragging keeps the grabbed point under the cursor and behaves at the poles. Selecting a country animates along a great circle (`d3.geoInterpolate`). With `prefers-reduced-motion` it jumps instead.
+- **Globe rotation**: dragging rotates around two axes only (horizontal drag = longitude, vertical drag = latitude, clamped at the poles), so north always stays up. Selecting a country animates along a great circle (`d3.geoInterpolate`). With `prefers-reduced-motion` it jumps instead.
 
 **Accessibility:**
 - Everything works by keyboard (see the table above), with visible focus rings.
@@ -463,7 +463,6 @@ Wind attribution (as requested by the [Terms of Use](https://globalwindatlas.inf
 | [D3](https://d3js.org/) | 7.9.0 | all rendering: projections, scales, paths, zoom, transitions, quadtree | ISC |
 | [React](https://react.dev/) + react-dom | 18.3.1 | layout, state, search UI | MIT |
 | [topojson-client](https://github.com/topojson/topojson-client) | 3.1.0 | TopoJSON → GeoJSON in the browser | ISC |
-| [versor](https://github.com/d3/versor) | 1.0.1 | quaternion maths for globe dragging | ISC |
 | [Vite](https://vite.dev/) + @vitejs/plugin-react | 6.4.6 / 4.7.0 | dev server and build (dev only) | MIT |
 | [topojson-server](https://github.com/topojson/topojson-server) | 3.0.1 | re-encode geometry with ISO3 ids (build only) | ISC |
 | [i18n-iso-countries](https://github.com/michaelwittig/node-i18n-iso-countries) | 7.14.0 | ISO numeric ↔ alpha-3 table (build only) | MIT |

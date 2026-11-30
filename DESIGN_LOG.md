@@ -359,3 +359,12 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Decision:** in the Phase-out tab, a sentence ("Renewables: 11% of the Czech Republic's electricity in 2017 → 17% after the plan; 30.6 TWh … not replaced") and a dumbbell chart on one 0–100% axis: renewables and fossil share before (open dot) and after (filled dot), plus a separate "not replaced" share when new renewables don't cover the basket.
 - **Model (stated under the chart):** total generation stays at the 2017 level; the basket's 2017 generation is removed; new renewables replace it first, any surplus displaces remaining fossil generation, and any shortfall is shown, never hidden.
 - **Theory:** a dumbbell (two points on a common scale joined by a line) encodes change as position and length, which is more accurate than two pie charts or side-by-side stacked bars for a before/after comparison (Cleveland & McGill). The shortfall is explicit, because an unreplaced gap is the main policy risk of a phase-out.
+
+### D51. Globe drag on two axes only (no roll)
+- **Decision:** horizontal drag changes longitude (spin around the north–south axis), vertical drag changes latitude (tilt, clamped at ±90°); the roll angle is always 0, so north stays up. This replaces versor (quaternion) dragging, which rotates freely in every direction.
+- **Tasks:** T3 (navigate to a region). **Theory:** keep navigation predictable and reduce disorientation. A map reader relies on north-up; free 3D rotation added a degree of freedom the task doesn't need (Munzner: constrained navigation). Feedback from team testing.
+- **Trade-off:** the grabbed point no longer stays exactly under the cursor (versor's property). Acceptable, because the movement stays proportional to the drag at any zoom (degrees per pixel scale with the globe's radius).
+
+### D52. Zoom state survives hover and basket clicks
+- **Bug fixed:** the country map's zoom behaviour was re-created whenever the drawing function changed, which happens on every hover and basket click, and each re-creation reset the view to the full country. Zoomed-in plants therefore could not be clicked. The zoom is now reset only when the map itself changes (another country or area, or a resize); the zoom handler calls the latest drawing function through a ref.
+- **Theory:** zoom and filter must be stable for details on demand to work (Shneiderman): an interaction must not undo the user's navigation state.

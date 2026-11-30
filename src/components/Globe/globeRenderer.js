@@ -24,15 +24,16 @@
  *   Hit-testing uses projection.invert + d3.geoContains.
  *
  * INTERACTION
- * - Drag rotates with versor (quaternion) maths: the point under the pointer
- *   stays under the pointer, with no gimbal lock near the poles.
- *   (Technique: Jason Davies / Mike Bostock, "Versor Dragging".)
+ * - Drag rotates around TWO axes only (team feedback): horizontal drag spins
+ *   the globe around its north–south axis (longitude), vertical drag tilts it
+ *   (latitude, clamped at the poles). There is never any roll, so north stays
+ *   up. (The earlier versor/quaternion drag allowed rotation in every
+ *   direction, which tilted the map sideways and disoriented users.)
  * - Wheel / pinch zooms toward the pointer, within limits.
  * - rotateTo() animates to a country with d3.geoInterpolate (great-circle path);
  *   duration scales with angular distance; it jumps instead under reduced motion.
  */
 import * as d3 from 'd3';
-import versor from 'versor';
 
 const SCALE_EXTENT = [0.85, 8]; // relative to "globe fits the panel"
 const MARGIN = 12;
@@ -181,29 +182,12 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
     return null;
   }
 
-  // ---- drag + zoom (versor) -------------------------------------------------
-  let v0;
-  let q0;
-  let r0;
-  let pointerCount;
-  const cartesianAt = (pt) => {
-    const p = projection.invert(pt);
-    return p && !Number.isNaN(p[0]) ? versor.cartesian(p) : null;
-  };
-  function pointerOf(event, el) {
+  // ---- drag + zoom: two-axis rotation ----------------------------------------
+  let start = null; // { pt: [x, y], rotate: [λ, φ, γ] } at the start of a drag
+  const midpoint = (t) => (t.length > 1 ? [d3.mean(t, (p) => p[0]), d3.mean(t, (p) => p[1])] : t[0]);
+  function anchor(event, el) {
     const t = d3.pointers(event, el);
-    if (t.length !== pointerCount) {
-      pointerCount = t.length;
-      started(event, el, t);
-    }
-    // Two fingers: rotate around their midpoint.
-    return t.length > 1 ? [d3.mean(t, (p) => p[0]), d3.mean(t, (p) => p[1])] : t[0];
-  }
-  function started(event, el, t = d3.pointers(event.sourceEvent ?? event, el)) {
-    const pt = t.length > 1 ? [d3.mean(t, (p) => p[0]), d3.mean(t, (p) => p[1])] : t[0];
-    r0 = projection.rotate();
-    q0 = versor(r0);
-    v0 = pt ? cartesianAt(pt) : null;
+    start = t.length ? { pt: midpoint(t), n: t.length, rotate: projection.rotate() } : null;
   }
 
   const zoom = d3
@@ -214,26 +198,29 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
       d3.select(canvas).interrupt('rotate');
       if (!event.sourceEvent) return;
       dragging = true;
-      pointerCount = undefined;
       callbacks.onInteractStart?.();
-      started(event, this);
+      anchor(event.sourceEvent, this);
     })
     .on('zoom', function onZoom(event) {
       k = event.transform.k;
       projection.scale(baseScale * k);
-      if (event.sourceEvent && v0) {
-        const pt = pointerOf(event.sourceEvent, this);
-        if (pt) {
-          const v1 = versor.cartesian(projection.rotate(r0).invert(pt));
-          const delta = versor.delta(v0, v1);
-          projection.rotate(versor.rotation(versor.multiply(q0, delta)));
-          if (delta[0] < 0.7) started(event, this); // re-anchor on large moves for stability
+      const src = event.sourceEvent;
+      if (src && start && src.type !== 'wheel') {
+        const t = d3.pointers(src, this);
+        if (t.length && t.length !== start.n) anchor(src, this); // finger added/removed: re-anchor, no jump
+        else if (t.length) {
+          const [x, y] = midpoint(t);
+          // Degrees per pixel so the globe roughly follows the pointer at any zoom.
+          const k = 90 / projection.scale();
+          const [l0, p0] = start.rotate;
+          projection.rotate([l0 + (x - start.pt[0]) * k, Math.max(-90, Math.min(90, p0 - (y - start.pt[1]) * k)), 0]);
         }
       }
       draw();
     })
     .on('end', () => {
       dragging = false;
+      start = null;
       canvas.classList.remove('is-dragging');
     });
 
@@ -291,7 +278,7 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
       }
       const a = [-from[0], -from[1]];
       const ip = d3.geoInterpolate(a, center);
-      const gamma = d3.interpolate(from[2], 0);
+      const gamma = d3.interpolate(from[2], 0); // always 0 now (no roll), kept for safety
       // ~0.5 s for neighbours, up to 1.4 s for the far side of the globe.
       const duration = 450 + (d3.geoDistance(a, center) / Math.PI) * 950;
       sel

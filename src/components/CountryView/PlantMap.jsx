@@ -177,7 +177,15 @@ const PlantMap = forwardRef(function PlantMap(
     return code === 1 ? { noData: true } : { value: codeToValue(code, record) };
   }
 
-  // Zoom & pan (main box only). Reset whenever the projection changes.
+  // The zoom handler always calls the LATEST draw through a ref. Before, `draw`
+  // was a dependency of the zoom effect; it changes on every hover and basket
+  // click, so the effect re-ran and reset the zoom to the full view, making it
+  // impossible to click a plant while zoomed in.
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+
+  // Zoom & pan (main box only). Reset ONLY when the map itself changes:
+  // another country or area (projection) or a new box size.
   useEffect(() => {
     if (!interactive || !width) return undefined;
     const sel = d3.select(wrapRef.current);
@@ -190,7 +198,7 @@ const PlantMap = forwardRef(function PlantMap(
         transformRef.current = event.transform;
         d3.select(gRef.current).attr('transform', event.transform);
         d3.select(outlineRef.current).attr('transform', event.transform);
-        draw();
+        drawRef.current();
         drawRasterRef.current(); // stretch the existing layer while zooming…
       })
       .on('end', (event) => {
@@ -201,7 +209,7 @@ const PlantMap = forwardRef(function PlantMap(
     sel.call(zoom).on('dblclick.zoom', null);
     sel.call(zoom.transform, d3.zoomIdentity);
     return () => sel.on('.zoom', null);
-  }, [interactive, width, height, projection, draw]);
+  }, [interactive, width, height, projection]);
 
   const screenPos = (i) => {
     const t = transformRef.current;
