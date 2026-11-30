@@ -304,3 +304,26 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Data:** generation (Q) with provenance (C, 2 values); renewable estimate (derived Q, assumption-dependent).
 - **Theory:** aligned bars on a common scale for a direct magnitude comparison (Cleveland & McGill). Provenance stays visible in the aggregate (Rule 4). The title is deliberately honest about the level of evidence, so the view cannot be mistaken for a dispatch or adequacy study.
 - **Alternatives:** a hourly or seasonal profile (no hourly data in our sources); a single "replaced: yes/no" indicator (hides the assumptions and the uncertainty).
+
+---
+
+## Step 5: Configurable plant explorer
+
+### D43. One re-mappable scatter plot (x, y, size, colour) instead of a SPLOM or parallel coordinates
+- **Decision:** the plant scatter plot gets four dropdowns: x and y from commissioning year, age in 2017, capacity (log), capacity factor 2017, site solar yield (PVOUT), site wind CF and fuel (a categorical band axis with jitter); size from none, capacity, capacity factor, site yields or age (√ scale, area ∝ value); colour from fuel or any quantitative attribute (cividis). Default: year × capacity, fuel colour, no size. Two-way brushing with the map, hover linking, basket rings, click-to-basket and the sortable table (now with site solar and wind columns) all keep working.
+- **Tasks:** T4 (compare plants on user-chosen attributes), T2 (find candidates, e.g. *old, large fossil plants on sunny or windy sites*).
+- **Data:** up to 6 quantitative attributes + 1 categorical; capacity is heavily skewed (log), CF and site CF have natural bounds [0, 1] (fixed domains).
+- **Theory:** position on a common scale is the most accurate channel, so the two attributes being compared always get position, and the user chooses which two (Munzner: *change the view over time* / re-encoding is an interaction idiom). The less accurate channels (size, colour) are optional extras. Cividis is perceptually ordered and safe for colour-vision deficiency, and is a different hue family from the categorical fuel palette.
+- **Missing values:** unknown x goes in a labelled strip right of the plot, unknown y in a strip above it, with deterministic jitter and the count in the label; unknown colour is a grey ring. Estimated CF is a square, impossible CF (< 0 or > 1) an × at the axis edge. Nothing is dropped or set to 0 (Rule 3). Example: all of Poland's largest coal plants have an **unknown commissioning year**, which only shows because of the strip.
+- **Alternatives rejected:** a **scatter-plot matrix** (6×6 cells would each be about 70 px in the 1-screen layout; good for discovering correlations, but too small to read or brush single plants); **parallel coordinates** (handle many attributes but lose the 2D pattern, overplot heavily with thousands of lines, and missing values break the polylines); the fixed year × capacity plot (cannot answer "which fossil plants sit on good solar sites?").
+
+---
+
+## Step 6: Size encoding fix
+
+### D44. Per-country size scale so area ∝ capacity holds for most plants
+- **Problem:** with one global scale (0–22,500 MW, minimum radius 2.5 px), every plant under 179 MW was drawn at the minimum size: **84% of all plants**, so area did not encode capacity for most of them. The median plant is only 16.8 MW. With a global scale no visible minimum radius fixes that: even 1 px leaves 60% of plants at the minimum.
+- **Decision:** the size domain is now the advised country's largest plant, with radii 1.25–22 px. Result: in the median country **100%** of plants are drawn to scale, and in 158 of 167 countries at least half (NLD 73%, POL 70%, DEU 50%, ESP 92%; USA and CHN 36%, which have thousands of very small plants). Hollow markers (unknown age) keep at least 2.25 px so the ring stays readable. The size legend picks round values for each country and says "compare sizes within this country only".
+- **Tasks:** T1 (concentration in a few big plants), T3.
+- **Theory / trade-off:** area ∝ value (√ scale) only works if most marks are above the visibility floor. We give up cross-country size comparability (which D13 had chosen) because the focus is now **one** advised country, and cross-country comparison happens in the Countries tab with aligned bars, a more accurate channel than circle area. The maximum radius was reduced from 28 to 22 px because the per-country domain makes large plants bigger in most countries (heavy overlap in the Ruhr area at 28 px); the min/max ratio, and so the share drawn to scale, barely changed.
+- **Alternatives:** lowering only the minimum radius under the global scale (at most about 34% of plants to scale, at sub-pixel sizes); log-scaled area (breaks "area ∝ capacity", which readers assume).

@@ -98,27 +98,36 @@ export function AgeLegend({ country }) {
   );
 }
 
-const SIZE_STEPS = [20000, 5000, 1000, 100];
+const NICE_MW = [20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
 
-export function SizeLegend({ radius }) {
+/** Up to 4 round capacities that fit this country's scale, from its largest plant down. */
+function sizeSteps(radius, maxMw) {
+  const valid = NICE_MW.filter((v) => v <= maxMw && radius(v) >= 3);
+  return [valid[0], valid[2], valid[4], valid[6]].filter((v) => v != null);
+}
+
+export function SizeLegend({ radius, maxMw, countryName, plants = [] }) {
   const LINE = 13; // min. vertical distance between labels
-  const rMax = radius(SIZE_STEPS[0]);
+  const steps = sizeSteps(radius, maxMw);
+  if (!steps.length) return null;
+  const rMax = radius(steps[0]);
   const cx = rMax + 2;
-  const base = Math.max(rMax * 2, LINE * (SIZE_STEPS.length - 1)) + 8;
+  const base = Math.max(rMax * 2, LINE * (steps.length - 1)) + 8;
   const h = base + 2;
   // Nested circles share a baseline; labels sit at each circle's top, pushed
   // apart where small circles would make them collide.
-  const items = [...SIZE_STEPS].reverse().reduce((acc, v) => {
+  const items = [...steps].reverse().reduce((acc, v) => {
     const r = radius(v);
     const top = base - 2 * r;
     const prev = acc[acc.length - 1];
     acc.push({ v, r, top, labelY: prev ? Math.min(top, prev.labelY - LINE) : top });
     return acc;
   }, []);
+  const toScale = plants.length ? plants.filter((p) => p.mw >= radius.minVisibleMw).length / plants.length : null;
   return (
     <figure className="legend">
       <figcaption className="legend-title">Capacity <span className="legend-channel">circle area</span></figcaption>
-      <svg width={190} height={h} role="img" aria-label={`Circle sizes: ${SIZE_STEPS.map((v) => formatMw(v)).join(', ')}`}>
+      <svg width={190} height={h} role="img" aria-label={`Circle sizes: ${steps.map((v) => formatMw(v)).join(', ')}`}>
         {items.reverse().map(({ v, r, top, labelY }) => (
           <g key={v}>
             <circle cx={cx} cy={base - r} r={r} className="size-circle" />
@@ -130,8 +139,9 @@ export function SizeLegend({ radius }) {
         ))}
       </svg>
       <p className="legend-note">
-        Plants under {Math.round(radius.minVisibleMw)} MW are drawn at the minimum size so they stay visible.
-        Sizes are the same in every country.
+        Scaled to {countryName}’s largest plant ({formatMw(maxMw)}): compare sizes within this country only.
+        {' '}Plants under {formatMw(radius.minVisibleMw)} are drawn at the minimum size
+        {toScale != null && ` (${formatPct(1 - toScale)} of plants)`}.
       </p>
     </figure>
   );

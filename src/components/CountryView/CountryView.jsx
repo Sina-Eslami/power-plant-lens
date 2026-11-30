@@ -89,7 +89,9 @@ function CountryDetail({ iso3 }) {
   const [tip, setTip] = useState(null);
   const [announce, setAnnounce] = useState('');
 
-  const radius = useMemo(() => makeRadius(meta.maxPlantMw), [meta.maxPlantMw]);
+  // Size scale per advised country (Step 6, see encoding.js): area ∝ capacity for most plants.
+  const countryMaxMw = useMemo(() => (plants.length ? Math.max(...plants.map((p) => p.mw)) : meta.maxPlantMw), [plants, meta.maxPlantMw]);
+  const radius = useMemo(() => makeRadius(countryMaxMw), [countryMaxMw]);
   const neighbours = useMemo(() => globeFeatures.filter((f) => f.id !== iso3), [globeFeatures, iso3]);
   const parts = useMemo(() => (status === 'ready' ? computeParts(feature, plants) : null), [status, feature, plants]);
 
@@ -300,7 +302,7 @@ function CountryDetail({ iso3 }) {
         <aside className="legend-column" aria-label="Legend and data notes">
           <FuelLegend groups={country.groups} totalMw={country.mw} hidden={state.hiddenFuels} onToggle={presenting ? undefined : actions.toggleFuel} />
           {resource && <ResourceLegend resource={resource} />}
-          <SizeLegend radius={radius} />
+          <SizeLegend radius={radius} maxMw={countryMaxMw} countryName={country.name} plants={plants} />
           <AgeLegend country={country} />
           {presenting && inBasket.length > 0 && (
             <p className="legend-note"><span className="basket-dot inline" aria-hidden="true" /> Ring = proposed for phase-out; other plants faded.</p>

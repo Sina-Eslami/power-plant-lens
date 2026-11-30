@@ -82,15 +82,16 @@ export function drawPlants(ctx, { plants, projected, transform, radius, color, w
       } else {
         // Unknown commissioning year: HOLLOW ring (Rule 3: never drawn as if age 0, never dropped).
         ctx.globalAlpha = dim ? 0.15 : 1;
+        const rh = Math.max(r, 2.25); // smallest ring that still shows a hole
         if (!dim) {
           ctx.beginPath();
-          ctx.arc(sx, sy, r, 0, 2 * Math.PI);
+          ctx.arc(sx, sy, rh, 0, 2 * Math.PI);
           ctx.lineWidth = 0.6;
           ctx.strokeStyle = colors.stroke;
           ctx.stroke();
         }
         ctx.beginPath();
-        ctx.arc(sx, sy, Math.max(0.5, r - 0.9), 0, 2 * Math.PI);
+        ctx.arc(sx, sy, Math.max(0.5, rh - 0.9), 0, 2 * Math.PI);
         ctx.lineWidth = 1.4;
         ctx.strokeStyle = fuel;
         ctx.stroke();
