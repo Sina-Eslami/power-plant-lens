@@ -117,7 +117,14 @@ function Shell() {
 
       <footer className="app-footer">
         Data: <a href={meta.url}>{meta.publisher}, {meta.dataset} v{meta.version}</a> ({meta.license}) ·{' '}
-        <a href={meta.owid.url}>{meta.owid.publisher}, {meta.owid.dataset}</a> ({meta.owid.license}) · Boundaries: Natural Earth (public
+        <a href={meta.owid.url}>{meta.owid.publisher}, {meta.owid.dataset}</a> ({meta.owid.license}) ·{' '}
+        {meta.renewables && (
+          <>
+            <a href={meta.renewables.solar.url}>{meta.renewables.solar.short}</a> (CC BY 4.0) · <a href={meta.renewables.wind.url}>{meta.renewables.wind.short}</a> (CC BY 4.0) ·
+            World Bank Data360 offshore potential (CC BY 4.0) ·{' '}
+          </>
+        )}
+        Boundaries: Natural Earth (public
         domain); shown for reference, implying no position on disputed territories.
       </footer>
     </div>
