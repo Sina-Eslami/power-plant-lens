@@ -222,8 +222,12 @@ To keep all views consistent across the codebase, enforce these shared rules in 
 2. **Country search** (T3): type a country name, ISO code or common alias (e.g. "USA", "UK", "Holland"). `Enter` advises, `Shift+Enter` or "+ compare" adds to the comparison.
 3. **Comparison bar** (T4): the country being advised and the comparison set as removable chips.
 4. **Country plant view** (T1, T2, T3): every power plant of the advised country, coloured by fuel and sized by capacity, with Fossil / Renewables layer toggles, click-to-filter legend, hollow markers for unknown age, Reported/Estimated badges, and click-to-add to the **phase-out basket**.
-5. **Plant comparison** (T4, T2): scatter plot of commissioning year × capacity (log) with a 2D brush linked to the map, an unknown-year strip, optional colouring by capacity factor, and a sortable detail table.
-6. **Country comparison** (T4, T1): for the advised country and the comparison set, the electricity mix as 100% stacked bars, carbon intensity, and small-multiple line charts of fossil share since 2000.
+5. **Plant comparison** (T4, T2; tab "Plants"): scatter plot of commissioning year × capacity (log) with a 2D brush linked to the map, an unknown-year strip, optional colouring by capacity factor, and a sortable detail table.
+6. **Country comparison** (T4, T1; tab "Countries"): for the advised country and the comparison set, the electricity mix as 100% stacked bars, carbon intensity, and small-multiple line charts of fossil share since 2000.
+7. **Phase-out plan** (T2, T5; tab "Phase-out plan"): the basket list, its live impact (MW, share of fossil capacity, 2017 GWh reported vs. estimated, share of fossil generation and demand), remaining capacity by fuel, the national system balance (generation by fuel, demand, net imports) and a database coverage indicator.
+8. **Presentation mode** (T2; "Present" button, `Esc` to exit): a clean two-column view for a screen share, showing the map with the basket plants labelled and the impact summary.
+
+The dashboard fits one screen without scrolling (tested at 1800 × 930 and 1280 × 720): globe | country map | analysis tabs. On screens smaller than about 1100 × 620 it falls back to one scrolling column.
 
 Why each design choice was made (task, data type, theory, alternatives) is recorded in **[DESIGN_LOG.md](DESIGN_LOG.md)**.
 
@@ -279,6 +283,9 @@ You only need **Node.js**. Python is not required.
 | Fuel filters | layer buttons (Fossil + renewables / Fossil only / Renewables only); click a legend row to hide or show that fuel | `Tab` to the buttons, `Enter` / `Space` |
 | Plant comparison | drag to brush (the map dims everything else), click empty space to clear, click a point to add it to the basket, hover for details; toggle colour Fuel / Capacity factor | the table below is sortable (`Tab` to a column header, `Enter`) and has a basket checkbox per plant |
 | Country comparison | hover a row or trend panel to outline that country on the globe; toggle 2017 / latest year | the same values are in a screen-reader table |
+| Analysis tabs | click Plants / Countries / Phase-out plan | `Tab` to the tab row, `←` `→` switch tabs |
+| Phase-out plan | `×` removes a plant; hovering a row highlights the plant on the map | `Tab` to the `×` buttons |
+| Presentation | "Present" (top right) / "Exit presentation" | `Esc` exits |
 
 ---
 
@@ -287,7 +294,7 @@ You only need **Node.js**. Python is not required.
 Three layers, each with one job:
 
 1. **Preprocessing** (`scripts/build-data.mjs`, Node): turns the two raw CSVs into small JSON files and applies the team's Shared Data Engineering Rules once (ISO3 join, OWID aggregates dropped, unknown commissioning years kept as `null`, reported and estimated generation stored separately). It runs automatically before `npm run dev` / `npm run build`.
-2. **Shared state** (`src/state/`): `DataProvider` loads the dataset-wide files once and per-country files on demand (`usePlants`, `useOwid`). `SelectionProvider` is the single store for everything views share: the **main country**, the **comparison set**, the hovered country, the **hovered plant**, **brushed plants**, the **phase-out basket** and the **fuel filter**. The main country and comparison set are mirrored in the URL hash. Views never talk to each other directly. They read and write this store, which is what links them: e.g. a plant hovered in one plant view is highlighted in every other, and a legend filter applies to every plant view.
+2. **Shared state** (`src/state/`): `DataProvider` loads the dataset-wide files once and per-country files on demand (`usePlants`, `useOwid`). `SelectionProvider` is the single store for everything views share: the **main country**, the **comparison set**, the hovered country, the **hovered plant**, **brushed plants**, the **phase-out basket**, the **fuel filter** and **presentation mode**. The main country and comparison set are mirrored in the URL hash. Views never talk to each other directly. They read and write this store, which is what links them: e.g. a plant hovered in one plant view is highlighted in every other, and a legend filter applies to every plant view.
 3. **Views** (`src/components/`): React handles layout, controls and accessibility; D3 does all drawing (globe and plants on canvas for speed, static map context and legends in SVG). Encodings shared by several views (fuel colours, size scale, derived metrics) are defined once (`design/tokens.js`, `data/fuel.js`, `CountryView/encoding.js`, `data/derive.js`) so every view encodes the same attribute the same way.
 
 ## Project structure
@@ -308,6 +315,9 @@ src/
   components/Globe/                    globe (React shell + pure-D3 renderer)
   components/CountrySearch/            ARIA combobox, matching logic, aliases
   components/ComparisonBar/            advised country + comparison chips
+  components/AnalysisPanel/            the tabbed third column (Plants / Countries / Phase-out plan)
+  components/PhaseOut/                 basket impact, remaining capacity, system balance, coverage
+  data/basket.js                       basket summary, coverage ratio and system balance (pure functions)
   components/PlantScatter/             plant scatter (canvas + SVG axes/brush) and sortable plant table
   components/CountryComparison/        mix bars, carbon intensity, fossil-share small multiples
   components/PlantTooltip/             plant details shared by every plant view

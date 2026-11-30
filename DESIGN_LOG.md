@@ -188,3 +188,54 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Decision:** hovering a row or a trend panel writes `hovered`, so the globe outlines that country. Hovering a country on the globe highlights its row and panel.
 - **Tasks:** T4, T3 (where is this peer?).
 - **Theory:** linked highlighting across views gives the abstract chart a geographic reference without labels on the globe.
+
+---
+
+## Layout: one screen, no scrolling
+
+### D28. Fixed three-column layout with an analysis panel in tabs
+- **Decision:** the dashboard is exactly one viewport high (from about 1100 × 620 px up; tested at 1800 × 930 and 1280 × 720). Columns: globe (overview, select countries) | country plant map (always visible) | analysis panel with tabs **Plants** (scatter + table), **Countries** (comparison) and **Phase-out plan**. Only long lists (plant table, basket list) scroll inside their own box. Smaller screens fall back to one scrolling column.
+- **Tasks:** all. The README's two modes (exploration and presentation) both happen in a screen-share, so the whole state must be visible without scrolling.
+- **Theory:** Shneiderman's overview + detail: the two spatial views (overview globe, detailed map) stay juxtaposed, and every tab view is linked to them (brush → map, row hover → globe, basket ↔ map), so no link ever points to something off-screen. Views for different workflow steps share one panel. That is a deliberate trade of juxtaposition for size, because juxtaposing all six views would shrink every chart below a readable size (Munzner: multiple views can be juxtaposed or *switched*).
+- **Alternatives:** a long scrolling page (our M1–M3 layout: linked views often off-screen during brushing, and rejected by the team for screen-sharing); all views juxtaposed at small size (unreadable at 1280 × 720); separate pages (lose linking).
+- **Changed:** M2 originally placed the scatter plot below the globe and the comparison view below everything. On a laptop the map and scatter plot were not both visible during brushing.
+- **Compact rules:** on laptop sizes the side columns narrow, the fuel legend keeps only the share column, and help lines whose content is repeated elsewhere are hidden (the map help is in its accessible label and in the README; the coverage figure stays as a header stat).
+
+---
+
+## M4: Phase-out plan and system balance
+
+### D29. Live impact readout of the basket
+- **Decision:** four figures update as plants are added: capacity retired (MW, and the share of national fossil capacity); 2017 generation affected, split into **Reported** and **Estimated** with the same badges as the tooltip; share of national fossil generation (OWID coal + oil + gas TWh); and share of national demand. Plants without 2017 data, with impossible capacity factors, or non-fossil plants in the basket are listed in a note instead of being silently dropped or mixed in.
+- **Tasks:** T2 (Query: Summarize, "live impact readout"), T5.
+- **Theory:** derived aggregates on demand. Big numbers suit a few key quantities a ministry will quote. Provenance (Rule 4) stays visible in the aggregate, not only per plant.
+- **Not done (team decision):** `estimated_co2_offset_mt`, which needs emission factors per fuel that are not in our data.
+- **Alternatives:** an automatic ranking or "optimal" basket. Rejected by the task analysis: the advisor's judgement (grid stability, politics) must decide.
+
+### D30. Remaining capacity by fuel: bar = remaining, dashed accent outline = retired
+- **Decision:** one bar per fuel group on a common MW scale. The filled part is what remains; the retired part is an outline in the selection accent. Labels read "5,015 → 1,275 MW".
+- **Tasks:** T2 ("what remains on the grid").
+- **Theory:** aligned bars on a common scale for comparing magnitudes. The retired part is drawn as the *absence* of fill, so the bar's full length still shows the starting point (before/after in one mark). Fuel colours are the shared mapping, and the accent means "in the basket", as everywhere else.
+
+### D31. System balance: generation by fuel vs. demand, diverging net imports, basket on the same scale
+- **Decision:** four aligned rows on one TWh scale (OWID, 2017): generation stacked by fuel (fossil first), demand, net imports as a bar from a zero line (right = net importer, solid; left = net exporter, hatched), and the basket plants' 2017 generation as an accent outline.
+- **Tasks:** T5 (can low-carbon supply and imports absorb the retirement?), T2.
+- **Theory:** a diverging quantity needs a visible zero and two directions (Munzner: diverging attributes). The hatched/solid difference adds a second channel so exporter vs. importer doesn't depend on position alone. Putting the basket on the same scale as generation and demand answers the question "how big a gap is this?" by direct length comparison (Cleveland & McGill).
+- **Alternatives:** a waterfall (needs a sequence of additions that our data doesn't define); a gauge (poor accuracy).
+
+### D32. Coverage indicator in plain words
+- **Decision:** "Plants in this database account for 65% of the Netherlands' 2017 electricity generation", plus how much of that is reported vs. estimated. The same ratio is a header stat ("Coverage 2017") on every country. Ratios above 100% get an explicit caveat.
+- **Tasks:** T5 (`wri_coverage_ratio`), T2 (how far the basket figures can be trusted).
+- **Theory:** communicating data uncertainty in the users' language. A ministry audience reads a sentence more reliably than a ratio.
+- **Data issue:** the ratio can exceed 100% where WRI's modelled estimates exceed OWID's national total (e.g. some small or hydro-heavy countries), so we show the number and the caveat rather than capping it.
+
+---
+
+## M5: Presentation mode
+
+### D33. Presentation mode: same views, exploratory controls removed
+- **Decision:** a "Present" button (Esc to exit) switches to two columns: the country map with the basket plants ringed in the accent, labelled with name and MW, and everything else faded; and an "Impact of the proposal" column with the impact figures, remaining capacity, system balance and the electricity mix of the advised country and its comparison set. Search, chips, filters, tabs, the table and help text are hidden; the legend becomes static.
+- **Tasks:** T2 (Analyze: Present; "clean, clutter-free visual mode … with clear callouts and summary charts").
+- **Theory:** presentation vs. exploration: the same encodings (so the advisor's explanation carries over) with the interaction affordances removed. Focus + context (basket emphasised, other plants faded but present, so the official sees what remains). Direct labelling instead of a tooltip, because hovering doesn't work in a screen-shared slide-like view. Labels try four positions and skip only those that fit nowhere, so they never overlap.
+- **Reuse:** the fading uses the same mechanism as brushing (D21), and the summary uses the same functions as the Phase-out tab (`data/basket.js`), so the two modes can't show different numbers.
+- **Alternatives:** exporting a PNG or PDF (static, loses tooltips during Q&A); a separate slide template (duplicates the encodings).

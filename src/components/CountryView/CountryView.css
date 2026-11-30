@@ -256,7 +256,7 @@ details.coverage[open] summary { margin-bottom: var(--space-2); }
 }
 @media (max-width: 1500px) {
   .country-body { grid-template-columns: minmax(0, 1fr) 190px; gap: var(--space-2); }
-  .fuel-legend td:nth-child(2) { display: none; } /* MW column; the shorter share column stays (MW is in the tooltip-free header stats and Phase-out tab) */
+  .fuel-legend td:nth-child(2) { display: none; } /* MW column hidden on narrow screens; the shorter share column stays */
   .map-box-caption .map-hint { display: none; } /* same help is in the README and the map's accessible label */
   .country-stats { gap: var(--space-3); }
 }
