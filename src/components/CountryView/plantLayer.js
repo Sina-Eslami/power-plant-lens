@@ -47,7 +47,7 @@ export function projectPlants(plants, projection) {
  * @param basket   Set of plant indices in the phase-out basket
  * @param hovered  index of the hovered plant (shared across views) or null
  */
-export function drawPlants(ctx, { plants, projected, transform, radius, color, width, height, dpr, visible, brushed, basket, hovered, colors }) {
+export function drawPlants(ctx, { plants, projected, transform, radius, color, width, height, dpr, visible, brushed, basket, hovered, colors, labels = false }) {
   const { x, y } = projected;
   const { k, x: tx, y: ty } = transform;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -117,6 +117,43 @@ export function drawPlants(ctx, { plants, projected, transform, radius, color, w
   for (const i of basket) ring(i, colors.accent, 2, 2.5);
   // Hover (linked across plant views): ink ring, so it never looks like a basket mark.
   ring(hovered, colors.ink, 1.5, basket.has(hovered) ? 5.5 : 2.5);
+
+  // Presentation callouts: name + capacity next to each basket plant (largest first,
+  // max 25, skipping labels that would overlap one already placed).
+  if (labels && basket.size) {
+    ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    const placed = [];
+    const order = [...basket].filter((i) => visible[i]).sort((a, b) => plants[b].mw - plants[a].mw).slice(0, 25);
+    for (const i of order) {
+      const p = plants[i];
+      const text = `${p.name} · ${Math.round(p.mw).toLocaleString('en')} MW`;
+      const w = ctx.measureText(text).width;
+      const r = radius(p.mw) + 6;
+      const cx = tx + k * x[i];
+      const cy = ty + k * y[i];
+      // Candidate positions: right, left, above, below; the first that fits wins.
+      const candidates = [
+        [cx + r, cy], [cx - r - w, cy], [cx - w / 2, cy - r - 6], [cx - w / 2, cy + r + 6],
+      ];
+      const fits = ([lx, ly]) => {
+        const b = [lx - 2, ly - 8, lx + w + 2, ly + 8];
+        return b[0] >= 2 && b[2] <= width - 2 && b[1] >= 2 && b[3] <= height - 2 &&
+          !placed.some((q) => !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]));
+      };
+      const pos = candidates.find(fits);
+      if (!pos) continue;
+      const [lx, ly] = pos;
+      const box = [lx - 2, ly - 8, lx + w + 2, ly + 8];
+      placed.push(box);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = colors.halo;
+      ctx.strokeText(text, lx, ly);
+      ctx.fillStyle = colors.ink;
+      ctx.fillText(text, lx, ly);
+    }
+  }
 }
 
 /**

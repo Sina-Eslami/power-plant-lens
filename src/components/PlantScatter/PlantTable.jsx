@@ -50,7 +50,7 @@ export default function PlantTable({ plants, iso3, basketIds, hoveredId, actions
   };
 
   return (
-    <div className="plant-table-wrap">
+    <div className="plant-table-wrap" tabIndex={-1}>
       <table className="plant-table">
         <caption className="sr-only">Plants, sortable; {rows.length < plants.length ? `first ${rows.length} of ${plants.length}` : `${plants.length} plants`}</caption>
         <thead>

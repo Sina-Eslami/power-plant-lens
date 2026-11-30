@@ -1,0 +1,29 @@
+.phaseout { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
+.phaseout-intro { margin: 0; font-size: var(--text-sm); color: var(--color-ink-muted); }
+.phaseout-intro strong { color: var(--color-ink); }
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.kpis > div { padding: var(--space-2) var(--space-3); background: var(--color-bg); border-radius: var(--radius-sm); }
+.kpis dt { font-size: var(--text-xs); color: var(--color-ink-muted); }
+.kpis dd { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
+.kpis dd.kpi-sub { font-size: 11px; font-weight: var(--weight-regular); color: var(--color-ink-muted); }
+.kpis .badge { margin-left: 0; }
+.phaseout-section .legend-title { margin-bottom: var(--space-1); }
+.phaseout-section .legend-note { margin-top: 2px; }
+.remaining-bars svg, .balance-chart svg { display: block; font-size: 11px; font-variant-numeric: tabular-nums; }
+.remaining-bars .r-label, .balance-chart .bal-label { fill: var(--color-ink); }
+.remaining-bars .r-value, .balance-chart .bal-value { fill: var(--color-ink-muted); }
+.coverage-indicator p { margin: 0; font-size: var(--text-sm); line-height: var(--leading); color: var(--color-ink-muted); }
+.coverage-indicator strong { color: var(--color-ink); }
+
+.basket-list-section { display: flex; flex-direction: column; min-height: 90px; flex: 1; }
+.basket-list { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--color-rule); border-radius: var(--radius-sm); }
+.basket-list li { display: flex; align-items: center; gap: var(--space-2); padding: 3px var(--space-2); font-size: var(--text-xs); border-bottom: 1px solid var(--color-rule); }
+.basket-list li:hover { background: var(--color-accent-soft); }
+.basket-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink); }
+.basket-meta { color: var(--color-ink-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.basket-list .est { margin-left: 3px; font-size: 10px; text-decoration: none; border: 1px dashed var(--color-ink-subtle); border-radius: 2px; padding: 0 2px; }
+
+/* Presentation: larger figures for a screen share. */
+.phaseout.is-presenting { flex: none; }
+.phaseout.is-presenting .kpis dd:not(.kpi-sub) { font-size: var(--text-xl); }
+.phaseout.is-presenting .kpis dt { font-size: var(--text-sm); }

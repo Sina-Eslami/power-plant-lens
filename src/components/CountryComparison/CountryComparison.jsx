@@ -32,9 +32,9 @@ import './CountryComparison.css';
 const MIX = FUEL_GROUPS.filter((g) => g.kind !== 'unclassified').map((g) => ({ ...g, field: `${g.key}Share` }));
 const ROW_H = 30;
 const BAR_H = 18;
-const NAME_W = 168;
-const CI_W = 170;
-const GAP = 28;
+const NAME_W = 150;
+const CI_W = 120;
+const GAP = 20;
 
 function rowData(iso3, series, year, country) {
   const base = { iso3, name: country?.name ?? iso3, missing: true, segments: [], fossil: null, ci: null };
@@ -69,7 +69,7 @@ const textOn = (hex) => {
   return lum < 0.5 ? '#ffffff' : '#1c1e22';
 };
 
-export default function CountryComparison() {
+export default function CountryComparison({ compact = false }) {
   const { countryById, meta } = useData();
   const { state, actions } = useSelection();
   const isoList = useMemo(() => (state.main ? [state.main, ...state.comparison] : []), [state.main, state.comparison]);
@@ -84,24 +84,21 @@ export default function CountryComparison() {
   const years = [meta.referenceYear, meta.owid.lastYear];
 
   return (
-    <section className="panel comparison-panel" aria-labelledby="comparison-title">
-      <header className="panel-header">
-        <div>
-          <h2 id="comparison-title" className="panel-title">Country comparison</h2>
-          <p className="panel-hint">
-            {state.comparison.length
-              ? 'Electricity mix and carbon intensity of the country being advised and its comparison set.'
-              : 'Add comparison countries with shift-click on the globe or “+ compare” in search.'}
-          </p>
-        </div>
-        <div className="segmented" role="group" aria-label="Year of electricity mix">
+    <div className={compact ? 'tab-view comparison-view is-compact' : 'tab-view comparison-view'}>
+      <header className={compact ? 'sr-only' : 'view-controls'}>
+        <p className={compact ? 'sr-only' : 'panel-hint'}>
+          {state.comparison.length
+            ? 'Advised country (marked) and comparison set.'
+            : 'Add comparison countries: shift-click the globe or “+ compare” in search.'}
+        </p>
+        {!compact && <div className="segmented" role="group" aria-label="Year of electricity mix">
           {years.map((y) => (
             <button key={y} type="button" aria-pressed={year === y} className={year === y ? 'is-on' : ''} onClick={() => setYear(y)}>
               {y}
               {y === meta.referenceYear ? ' (reference)' : ' (latest)'}
             </button>
           ))}
-        </div>
+        </div>}
       </header>
 
       <MixChart rows={rows} year={year} hovered={state.hovered} main={state.main} onHover={actions.setHovered} onTip={setTip} />
@@ -115,6 +112,7 @@ export default function CountryComparison() {
       </ul>
       {loading && <p className="panel-hint">Loading…</p>}
 
+      {!compact && <>
       <h3 className="comparison-subtitle">Fossil share of electricity, {meta.owid.firstYear}–{meta.owid.lastYear}</h3>
       <div className="multiples">
         {isoList.map((iso3) => (
@@ -134,6 +132,7 @@ export default function CountryComparison() {
         Source: Our World in Data (Ember, Energy Institute). Same y-axis (0–100%) in every panel. Vertical line: the year shown
         in the bars above.
       </p>
+      </>}
 
       {/* Screen-reader equivalent of the bar chart. */}
       <table className="sr-only">
@@ -171,7 +170,7 @@ export default function CountryComparison() {
           <TooltipRow label="Fossil total">{tip.row.fossil == null ? 'no data' : `${tip.row.fossil.toFixed(1)}%`}</TooltipRow>
         </Tooltip>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -199,9 +198,11 @@ function MixChart({ rows, year, hovered, main, onHover, onTip }) {
     axes.selectAll('g.ax-ci').data([0]).join('g').attr('class', 'ax-ci axis')
       .call(d3.axisTop(xc).ticks(Math.max(2, Math.floor(CI_W / 60))).tickSize(-(rows.length * ROW_H)));
     axes.selectAll('text.ax-title').data([0]).join('text').attr('class', 'ax-title')
-      .attr('x', ciX0).attr('y', -22).attr('text-anchor', 'start').text('Carbon intensity, gCO₂e/kWh');
+      .attr('x', ciX0).attr('y', -22).attr('text-anchor', 'start').text('gCO₂e/kWh');
     axes.selectAll('text.ax-title-mix').data([0]).join('text').attr('class', 'ax-title')
-      .attr('x', NAME_W).attr('y', -22).attr('text-anchor', 'start').text(`Share of electricity generation, ${year} (fossil first)`);
+      .attr('x', NAME_W).attr('y', -22).attr('text-anchor', 'start').text(`Electricity mix ${year}, fossil first`);
+    axes.selectAll('text.ax-title-fossil').data([0]).join('text').attr('class', 'ax-title')
+      .attr('x', NAME_W - 10).attr('y', -8).attr('text-anchor', 'end').text('fossil');
 
     const row = svg.selectAll('g.row').data(rows, (d) => d.iso3).join((enter) => {
       const g = enter.append('g').attr('class', 'row');
@@ -224,9 +225,9 @@ function MixChart({ rows, year, hovered, main, onHover, onTip }) {
       .attr('fill', (d) => (d.iso3 === hovered ? tokens['color-accent-soft'] : d.iso3 === main ? tokens['color-bg'] : 'transparent'));
     row.select('.row-name').attr('x', 8).attr('y', ROW_H / 2).attr('dy', '0.35em')
       .attr('font-weight', (d) => (d.iso3 === main ? 700 : 400))
-      .text((d) => (d.name.length > 18 ? `${d.name.slice(0, 17)}…` : d.name));
+      .text((d) => (d.name.length > 13 ? `${d.name.slice(0, 12)}…` : d.name));
     row.select('.row-fossil').attr('x', NAME_W - 10).attr('y', ROW_H / 2).attr('dy', '0.35em').attr('text-anchor', 'end')
-      .text((d) => (d.fossil == null ? '' : `${Math.round(d.fossil)}% fossil`));
+      .text((d) => (d.fossil == null ? '' : `${Math.round(d.fossil)}%`));
     row.select('.row-missing').attr('x', NAME_W + 4).attr('y', ROW_H / 2).attr('dy', '0.35em')
       .text((d) => (d.missing ? d.reason : ''));
     // Accent marker for the main country: a bar on the left edge (outline language of the globe).

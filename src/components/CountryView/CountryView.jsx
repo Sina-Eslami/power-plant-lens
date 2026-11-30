@@ -19,7 +19,8 @@
  * phase-out basket (T2).
  */
 import { useCallback, useMemo, useState } from 'react';
-import { owidValue, useData, usePlants } from '../../state/data.jsx';
+import { owidValue, useData, useOwid, usePlants } from '../../state/data.jsx';
+import { coverage } from '../../data/basket.js';
 import { useSelection } from '../../state/selection.jsx';
 import { FUEL_GROUPS } from '../../data/fuel.js';
 import { REFERENCE_YEAR } from '../../data/derive.js';
@@ -78,6 +79,7 @@ function CountryDetail({ iso3 }) {
   const country = countryById.get(iso3);
   const feature = featureById.get(iso3) ?? null;
   const { status, plants } = usePlants(iso3);
+  const { data: owid } = useOwid(iso3);
   const [focusKey, setFocusKey] = useState(null);
   const [tip, setTip] = useState(null);
   const [announce, setAnnounce] = useState('');
@@ -115,12 +117,17 @@ function CountryDetail({ iso3 }) {
 
   const yearShare = country.plants ? country.yearKnown / country.plants : 0;
   const ownerShare = country.plants ? country.ownerKnown / country.plants : 0;
+  const cov = coverage(country, owid);
+  const presenting = state.presenting;
+  // Presentation: the basket is the focus (everything else faded) and gets name callouts.
+  const focusIds = presenting && inBasket.length ? new Set(inBasket.map((p) => p.id)) : brushedIds;
+  const boxProps = { ...mapProps, brushedIds: focusIds, labels: presenting };
 
   return (
     <>
       <header className="country-header">
         <div>
-          <p className="eyebrow">Country being advised</p>
+          <p className="eyebrow">{presenting ? 'Proposed phase-out' : 'Country being advised'}</p>
           <h2 id="country-title" className="country-name">
             {country.name}
             {!iso3.startsWith('_') && <span className="country-code">{iso3}</span>}
@@ -128,16 +135,26 @@ function CountryDetail({ iso3 }) {
         </div>
         {country.plants > 0 && (
           <dl className="country-stats">
-            <div><dt>Power plants</dt><dd>{formatInt(country.plants)}</dd></div>
-            <div><dt>Total capacity</dt><dd>{formatMw(country.mw)}</dd></div>
-            <div><dt>Fossil share of capacity</dt><dd>{country.mw ? formatPct(country.fossilMw / country.mw) : '–'}</dd></div>
+            <div><dt>Plants</dt><dd>{formatInt(country.plants)}</dd></div>
+            <div><dt>Capacity</dt><dd>{formatMw(country.mw)}</dd></div>
+            <div><dt>Fossil capacity</dt><dd>{country.mw ? formatPct(country.fossilMw / country.mw) : '–'}</dd></div>
             <div>
-              <dt>Fossil share of electricity, {REFERENCE_YEAR}</dt>
+              <dt>Fossil electricity {REFERENCE_YEAR}</dt>
               <dd>{share2017 == null ? <span className="muted">no data</span> : `${Math.round(share2017)}%`}</dd>
+            </div>
+            <div title="Summed 2017 generation of the plants in this database (reported + WRI-estimated) as a share of national generation (OWID). See the Phase-out plan tab.">
+              <dt>Coverage {REFERENCE_YEAR}</dt>
+              <dd>{cov ? formatPct(cov.ratio) : <span className="muted">–</span>}</dd>
             </div>
           </dl>
         )}
       </header>
+      {cov && !presenting && (
+        <p className="coverage-line">
+          Plants in this database account for {formatPct(cov.ratio)} of {country.name}’s {REFERENCE_YEAR} electricity generation
+          {cov.ratio > 1.05 ? ' (above 100%: WRI estimates and OWID totals disagree; read as approximate)' : ''}.
+        </p>
+      )}
 
       {country.plants === 0 && (
         <p className="notice" role="status">
@@ -151,6 +168,43 @@ function CountryDetail({ iso3 }) {
         </p>
       )}
 
+      {status === 'ready' && focused && !presenting && (
+        <div className="map-toolbar">
+          <div className="segmented" role="group" aria-label="Plant layers">
+            {LAYERS.map((l) => (
+              <button
+                key={l.key}
+                type="button"
+                aria-pressed={activeLayer === l}
+                className={activeLayer === l ? 'is-on' : ''}
+                onClick={() => actions.setHiddenFuels(l.hidden)}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+          {!activeLayer && (
+            <span className="filter-note">
+              Custom filter ·{' '}
+              <button type="button" className="link-button" onClick={() => actions.setHiddenFuels([])}>show all</button>
+            </span>
+          )}
+          <div className="basket-summary" aria-live="polite">
+            <span className="basket-dot" aria-hidden="true" />
+            Basket:{' '}
+            {inBasket.length ? (
+              <>
+                <strong>{plural(inBasket.length, 'plant')}</strong> · {formatMw(d3sum(inBasket, (p) => p.mw))}
+                <button type="button" className="link-button" onClick={() => actions.clearBasket(iso3)}>clear</button>
+              </>
+            ) : (
+              <span className="muted">click plants to add</span>
+            )}
+            {basketElsewhere > 0 && <span className="muted"> (+{basketElsewhere} elsewhere)</span>}
+          </div>
+        </div>
+      )}
+
       <div className="country-body">
         <div className="map-column">
           {status === 'loading' && <div className="map-placeholder">Loading plants…</div>}
@@ -158,40 +212,6 @@ function CountryDetail({ iso3 }) {
           {status === 'ready' && !focused && <div className="map-placeholder">No map geometry available for {country.name}.</div>}
           {status === 'ready' && focused && (
             <>
-              <div className="map-toolbar">
-                <div className="segmented" role="group" aria-label="Plant layers">
-                  {LAYERS.map((l) => (
-                    <button
-                      key={l.key}
-                      type="button"
-                      aria-pressed={activeLayer === l}
-                      className={activeLayer === l ? 'is-on' : ''}
-                      onClick={() => actions.setHiddenFuels(l.hidden)}
-                    >
-                      {l.label}
-                    </button>
-                  ))}
-                </div>
-                {!activeLayer && (
-                  <span className="filter-note">
-                    Custom fuel filter ·{' '}
-                    <button type="button" className="link-button" onClick={() => actions.setHiddenFuels([])}>show all</button>
-                  </span>
-                )}
-                <div className="basket-summary" aria-live="polite">
-                  <span className="basket-dot" aria-hidden="true" />
-                  Phase-out basket:{' '}
-                  {inBasket.length ? (
-                    <>
-                      <strong>{plural(inBasket.length, 'plant')}</strong> · {formatMw(d3sum(inBasket, (p) => p.mw))}
-                      <button type="button" className="link-button" onClick={() => actions.clearBasket(iso3)}>clear</button>
-                    </>
-                  ) : (
-                    <span className="muted">click plants to add</span>
-                  )}
-                  {basketElsewhere > 0 && <span className="muted"> (+{plural(basketElsewhere, 'plant')} in other countries)</span>}
-                </div>
-              </div>
               <div className="map-box">
                 <div className="map-box-caption">
                   <span>{partLabel(focused)}</span>
@@ -200,46 +220,38 @@ function CountryDetail({ iso3 }) {
                       ← Back to main area
                     </button>
                   )}
+                  {!presenting && (
+                    <span className="map-hint" aria-hidden="true">Click a plant: basket · scroll: zoom · drag: pan · keys: arrows, +/−, 0, N/P, Enter</span>
+                  )}
+                  {presenting && !inBasket.length && <span className="map-hint">The basket is empty: exit presentation and click plants to add them.</span>}
                 </div>
                 <PlantMap
-                  {...mapProps}
+                  {...boxProps}
                   part={focused}
                   interactive
-                  onClickPlant={onClickPlant}
+                  onClickPlant={presenting ? undefined : onClickPlant}
                   ariaLabel={`Map of ${plural(focused.plants.length, 'power plant')} in ${country.name}, ${partLabel(focused)}. Arrow keys pan, plus and minus zoom, 0 resets, N and P step through plants from largest to smallest, Enter adds the current plant to the phase-out basket.`}
                   onAnnounce={setAnnounce}
                 />
-                <p className="map-hint" aria-hidden="true">
-                  Click a plant to add it to the phase-out basket · scroll to zoom · drag to pan · keyboard: arrows, + / −, 0 reset, N / P step through plants, Enter adds
-                </p>
               </div>
 
               {others.length > 0 && (
                 <div className="insets" role="group" aria-label="Other areas of this country">
-                  <h3 className="insets-title">{focused.isMain ? 'Detached areas' : 'Other areas'}</h3>
-                  <div className="insets-grid">
-                    {others.map((part) => (
-                      <div key={part.key} className="inset">
-                        <PlantMap
-                          {...mapProps}
-                          part={part}
-                          ariaLabel={`${partLabel(part)}: ${plural(part.plants.length, 'plant')}, ${formatMw(part.mw)}. Press Enter to show in the main map.`}
-                          onActivate={() => setFocusKey(part.isMain ? null : part.key)}
-                        />
-                        <p className="inset-caption">
-                          <span className="inset-name">{partKind(part)}</span>
-                          {!part.isMain && <span>{formatLonLat(part.center)}</span>}
-                          <span>{plural(part.plants.length, 'plant')} · {formatMw(part.mw)}</span>
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                  {others.some((p) => p.outsideOutline) && (
-                    <p className="legend-note">
-                      “Outside the outline”: plants whose coordinates fall outside this country’s map shape: a territory
-                      mapped separately (e.g. Puerto Rico for the USA) or a location error in the source data. Shown as recorded.
-                    </p>
-                  )}
+                  {others.map((part) => (
+                    <div key={part.key} className="inset" title={part.outsideOutline ? 'Plants whose coordinates fall outside this country’s outline: a territory mapped separately (e.g. Puerto Rico for the USA) or a location error in the source data. Shown as recorded.' : undefined}>
+                      <PlantMap
+                        {...boxProps}
+                        labels={false}
+                        part={part}
+                        ariaLabel={`${partLabel(part)}: ${plural(part.plants.length, 'plant')}, ${formatMw(part.mw)}. Press Enter to show in the main map.`}
+                        onActivate={() => setFocusKey(part.isMain ? null : part.key)}
+                      />
+                      <p className="inset-caption">
+                        <span className="inset-name">{part.isMain ? 'Main area' : part.outsideOutline ? 'Outside outline' : 'Detached'}</span>
+                        <span>{plural(part.plants.length, 'plant')}</span>
+                      </p>
+                    </div>
+                  ))}
                 </div>
               )}
             </>
@@ -247,29 +259,31 @@ function CountryDetail({ iso3 }) {
         </div>
 
         <aside className="legend-column" aria-label="Legend and data notes">
-          <FuelLegend groups={country.groups} totalMw={country.mw} hidden={state.hiddenFuels} onToggle={actions.toggleFuel} />
+          <FuelLegend groups={country.groups} totalMw={country.mw} hidden={state.hiddenFuels} onToggle={presenting ? undefined : actions.toggleFuel} />
           <SizeLegend radius={radius} />
           <AgeLegend country={country} />
-          <section className="coverage">
-            <h3 className="legend-title">About the data</h3>
-            <p>{meta.coverageNote} Absence of a plant here is not evidence that none exists.</p>
-            {country.plants > 0 && (
-              <p>
-                Commissioning year known for {formatInt(country.yearKnown)} of {formatInt(country.plants)} plants ({formatPct(yearShare)}); owner
-                known for {formatPct(ownerShare)}.
-              </p>
-            )}
-            {country.gen2017 && (
-              <p>
-                {REFERENCE_YEAR} generation: {formatTwh(country.gen2017.reported)} reported,{' '}
-                {formatTwh(country.gen2017.estimated)} estimated by WRI (for plants without a reported value)
-                {country.gen2017.missing > 0 && `, none for ${plural(country.gen2017.missing, 'plant')}`}.
-              </p>
-            )}
-            <p className="muted">
-              Source: {meta.publisher}, {meta.dataset} v{meta.version} ({meta.license}).
-            </p>
-          </section>
+          {presenting && inBasket.length > 0 && (
+            <p className="legend-note"><span className="basket-dot inline" aria-hidden="true" /> Ring = proposed for phase-out; other plants faded.</p>
+          )}
+          {!presenting && (
+            <details className="coverage">
+              <summary className="legend-title">About the data</summary>
+              <p>{meta.coverageNote} Absence of a plant here is not evidence that none exists.</p>
+              {country.plants > 0 && (
+                <p>
+                  Commissioning year known for {formatInt(country.yearKnown)} of {formatInt(country.plants)} plants ({formatPct(yearShare)}); owner
+                  known for {formatPct(ownerShare)}.
+                </p>
+              )}
+              {country.gen2017 && (
+                <p>
+                  {REFERENCE_YEAR} generation: {formatTwh(country.gen2017.reported)} reported, {formatTwh(country.gen2017.estimated)} estimated by
+                  WRI{country.gen2017.missing > 0 && `, none for ${plural(country.gen2017.missing, 'plant')}`}.
+                </p>
+              )}
+              <p className="muted">Source: {meta.publisher}, {meta.dataset} v{meta.version} ({meta.license}).</p>
+            </details>
+          )}
         </aside>
       </div>
 

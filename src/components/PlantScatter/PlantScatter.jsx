@@ -37,7 +37,6 @@ import PlantTooltip from '../PlantTooltip/PlantTooltip.jsx';
 import PlantTable from './PlantTable.jsx';
 import './PlantScatter.css';
 
-const HEIGHT = 300;
 const M = { top: 12, right: 12, bottom: 38, left: 52 };
 const STRIP_W = 54; // "year unknown" strip
 const STRIP_GAP = 16;
@@ -65,7 +64,7 @@ function ScatterPanel({ iso3, state, actions }) {
   const canvasRef = useRef(null);
   const svgRef = useRef(null);
   const brushRef = useRef(null);
-  const { width } = useSize(wrapRef);
+  const { width, height: HEIGHT } = useSize(wrapRef); // fills the space the tab gives it (no page scroll)
   const [colorBy, setColorBy] = useState('fuel');
   const [tip, setTip] = useState(null);
   const tokens = useMemo(() => {
@@ -79,7 +78,7 @@ function ScatterPanel({ iso3, state, actions }) {
 
   // Scales and screen positions, recomputed only when data or size change.
   const layout = useMemo(() => {
-    if (!width || !plants.length) return null;
+    if (!width || !HEIGHT || !plants.length) return null;
     const known = plants.filter((p) => p.year != null);
     const plotRight = width - M.right - STRIP_W - STRIP_GAP;
     const [y0, y1] = d3.extent(known, (p) => p.year);
@@ -94,7 +93,7 @@ function ScatterPanel({ iso3, state, actions }) {
       sy[i] = y(Math.max(0.1, p.mw));
     });
     return { x, y, sx, sy, plotRight, stripX0, unknown: plants.length - known.length };
-  }, [plants, width]);
+  }, [plants, width, HEIGHT]);
 
   // ---- canvas points --------------------------------------------------------
   useEffect(() => {
@@ -166,7 +165,7 @@ function ScatterPanel({ iso3, state, actions }) {
     };
     for (const id of basketIds) ring(idx.get(id), tokens.accent, 2, R + 3);
     if (state.hoveredPlant) ring(idx.get(state.hoveredPlant), tokens.ink, 1.5, basketIds.has(state.hoveredPlant) ? R + 6 : R + 3);
-  }, [layout, plants, width, colorBy, hidden, brushedIds, basketIds, state.hoveredPlant, tokens]);
+  }, [layout, plants, width, HEIGHT, colorBy, hidden, brushedIds, basketIds, state.hoveredPlant, tokens]);
 
   // ---- axes + brush (SVG) ---------------------------------------------------
   const brushedRef = useRef(state.brushed);
@@ -235,7 +234,7 @@ function ScatterPanel({ iso3, state, actions }) {
       setTip(null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [layout, width, plants, iso3, actions]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [layout, width, HEIGHT, plants, iso3, actions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Brush cleared elsewhere (e.g. "Clear" button) → remove the brush rectangle.
   useEffect(() => {
@@ -274,12 +273,9 @@ function ScatterPanel({ iso3, state, actions }) {
   const visibleCount = useMemo(() => plants.filter((p) => !hidden.has(p.group)).length, [plants, hidden]);
 
   return (
-    <section className="panel scatter-panel" aria-labelledby="scatter-title">
-      <header className="panel-header">
-        <div>
-          <h2 id="scatter-title" className="panel-title">Plant comparison</h2>
-          <p className="panel-hint">Drag to brush plants (linked to the map) · click a plant to add it to the basket</p>
-        </div>
+    <div className="tab-view scatter-view">
+      <header className="view-controls">
+        <p className="panel-hint">Drag to brush (linked to the map) · click a plant to add it to the basket</p>
         <div className="segmented" role="group" aria-label="Colour points by">
           <button type="button" aria-pressed={colorBy === 'fuel'} className={colorBy === 'fuel' ? 'is-on' : ''} onClick={() => setColorBy('fuel')}>Fuel</button>
           <button type="button" aria-pressed={colorBy === 'cf'} className={colorBy === 'cf' ? 'is-on' : ''} onClick={() => setColorBy('cf')}>Capacity factor {REFERENCE_YEAR}</button>
@@ -287,7 +283,7 @@ function ScatterPanel({ iso3, state, actions }) {
       </header>
 
       {/* Always mounted: useSize must observe it from the first render. */}
-      <div className="scatter-wrap" ref={wrapRef} style={{ height: plants.length ? HEIGHT : 0 }}>
+      <div className="scatter-wrap" ref={wrapRef} hidden={!plants.length}>
         <canvas ref={canvasRef} aria-hidden="true" />
         <svg ref={svgRef} role="img" aria-label={`Scatter plot of ${plural(visibleCount, 'plant')}: commissioning year against capacity on a log scale. ${layout ? `${formatInt(layout.unknown)} plants with unknown year are in a separate strip on the right.` : ''} The table below lists the same plants and is keyboard accessible.`} />
       </div>
@@ -325,7 +321,7 @@ function ScatterPanel({ iso3, state, actions }) {
         </>
       )}
       {tip && <PlantTooltip plant={tip.plant} x={tip.x} y={tip.y} inBasket={basketIds.has(tip.plant.id)} />}
-    </section>
+    </div>
   );
 }
 

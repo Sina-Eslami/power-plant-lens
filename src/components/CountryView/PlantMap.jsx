@@ -41,7 +41,7 @@ function fitProjection(part, width, height, pad) {
 const PlantMap = forwardRef(function PlantMap(
   {
     part, countryFeature, neighbours, radius, interactive = false, ariaLabel,
-    hiddenFuels, basketIds, hoveredId, brushedIds,
+    hiddenFuels, basketIds, hoveredId, brushedIds, labels = false,
     onHoverPlant, onClickPlant, onActivate, onAnnounce,
   },
   ref,
@@ -102,8 +102,9 @@ const PlantMap = forwardRef(function PlantMap(
       basket,
       hovered,
       colors,
+      labels,
     });
-  }, [part.plants, projected, radius, width, height, colors, visible, brushed, basket, hovered]);
+  }, [part.plants, projected, radius, width, height, colors, visible, brushed, basket, hovered, labels]);
 
   // Canvas size (device-pixel aware for sharp circles on retina screens).
   useEffect(() => {

@@ -25,7 +25,7 @@ export function FuelLegend({ groups, totalMw, hidden = [], onToggle }) {
   return (
     <figure className="legend">
       <figcaption className="legend-title">
-        Fuel <span className="legend-channel">colour · click to filter</span>
+        Fuel <span className="legend-channel">colour{onToggle ? ' · click to filter' : ''}</span>
       </figcaption>
       <table className="fuel-legend">
         <thead className="sr-only">
@@ -42,16 +42,23 @@ export function FuelLegend({ groups, totalMw, hidden = [], onToggle }) {
               <tr key={g.key} className={[has ? '' : 'is-absent', isHidden ? 'is-hidden' : '', kindRow ? 'is-kind-start' : ''].join(' ')}>
                 <th scope="row">
                   {kindRow && <span className="fuel-kind">{KIND_LABEL[g.kind]}</span>}
-                  <button
-                    type="button"
-                    className="fuel-toggle"
-                    aria-pressed={!isHidden}
-                    aria-label={`${g.label}: ${isHidden ? 'hidden' : 'shown'} on the map`}
-                    onClick={() => onToggle?.(g.key)}
-                  >
-                    <span className="swatch" style={{ background: isHidden ? 'transparent' : g.color, borderColor: g.color }} aria-hidden="true" />
-                    {g.label}
-                  </button>
+                  {onToggle ? (
+                    <button
+                      type="button"
+                      className="fuel-toggle"
+                      aria-pressed={!isHidden}
+                      aria-label={`${g.label}: ${isHidden ? 'hidden' : 'shown'} on the map`}
+                      onClick={() => onToggle(g.key)}
+                    >
+                      <span className="swatch" style={{ background: isHidden ? 'transparent' : g.color, borderColor: g.color }} aria-hidden="true" />
+                      {g.label}
+                    </button>
+                  ) : (
+                    <span className="fuel-toggle is-static">
+                      <span className="swatch" style={{ background: isHidden ? 'transparent' : g.color, borderColor: g.color }} aria-hidden="true" />
+                      {g.label}
+                    </span>
+                  )}
                 </th>
                 <td>{has ? formatMw(s.mw) : '–'}</td>
                 <td>{has && totalMw ? formatPct(s.mw / totalMw) : ''}</td>

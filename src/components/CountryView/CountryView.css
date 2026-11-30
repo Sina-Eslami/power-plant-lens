@@ -56,10 +56,7 @@
   grid-template-columns: minmax(0, 1fr) 250px;
   gap: var(--space-5);
 }
-@media (max-width: 1280px) {
-  .country-body { grid-template-columns: minmax(0, 1fr); }
-  .legend-column { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-4) var(--space-5); }
-}
+
 
 .map-box-caption {
   display: flex;
@@ -219,3 +216,41 @@
 .age-legend li { display: flex; align-items: center; gap: 6px; }
 .age-known { fill: var(--color-ink-muted); stroke: var(--color-plant-stroke); stroke-width: 0.6; }
 .age-unknown { fill: none; stroke: var(--color-ink-muted); stroke-width: 1.4; }
+
+/* ---- Screen-fit layout (M4/M5): header, toolbar, map fills the rest ---- */
+.country-panel { display: flex; flex-direction: column; }
+.country-header { margin-bottom: var(--space-2); gap: var(--space-2) var(--space-4); }
+.country-name { font-size: var(--text-lg); }
+.country-stats { gap: var(--space-4); flex-wrap: wrap; }
+.country-stats dt { font-size: 11px; white-space: nowrap; }
+.country-stats dd { font-size: var(--text-md); }
+.coverage-line { margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--color-ink-muted); }
+.map-toolbar { margin-bottom: var(--space-2); }
+.country-body { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 236px; gap: var(--space-3); }
+.map-column { display: flex; flex-direction: column; min-height: 0; }
+.map-box { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.map-box-caption { align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-1); font-size: var(--text-xs); }
+.map-box-caption .map-hint { margin: 0 0 0 auto; }
+.plant-map.is-interactive { flex: 1; min-height: 260px; height: auto; }
+.map-placeholder { flex: 1; height: auto; min-height: 260px; }
+.insets { display: flex; gap: var(--space-2); margin-top: var(--space-2); overflow-x: auto; flex-shrink: 0; }
+.inset { flex: 0 0 132px; }
+.plant-map.is-inset { height: 70px; }
+.inset-caption { flex-direction: row; justify-content: space-between; gap: var(--space-1); white-space: nowrap; }
+.legend-column { min-height: 0; overflow: auto; }
+.legend { margin-bottom: var(--space-4); }
+.fuel-legend th, .fuel-legend td { padding-top: 1px; padding-bottom: 1px; }
+.fuel-legend td { padding-left: 6px; font-size: var(--text-xs); }
+.fuel-legend .fuel-kind { margin-top: var(--space-1); }
+.fuel-toggle.is-static { cursor: default; }
+details.coverage summary { cursor: pointer; }
+details.coverage[open] summary { margin-bottom: var(--space-2); }
+.basket-dot.inline { display: inline-block; vertical-align: -1px; margin-right: 4px; }
+
+/* Fallback (single scrolling column): fixed sizes instead of flex-fill. */
+@media not all and (min-width: 1100px) and (min-height: 620px) {
+  .plant-map.is-interactive { height: clamp(320px, 58vh, 620px); flex: none; }
+}
+@media (max-width: 760px) {
+  .country-body { grid-template-columns: minmax(0, 1fr); }
+}

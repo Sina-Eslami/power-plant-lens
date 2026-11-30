@@ -18,58 +18,86 @@ h1, h2, h3 { text-wrap: balance; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-5);
-  padding: var(--space-4) var(--space-5);
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-rule);
 }
-.app-title { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); letter-spacing: -0.01em; }
-.app-subtitle { margin: 0; font-size: var(--text-sm); color: var(--color-ink-muted); }
-.app-header > .compare-bar { flex-basis: 100%; }
+.brand { display: flex; align-items: baseline; gap: var(--space-3); }
+.app-title { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); letter-spacing: -0.01em; white-space: nowrap; }
+.app-subtitle { margin: 0; font-size: var(--text-xs); color: var(--color-ink-muted); white-space: nowrap; }
+.app-header > .compare-bar { flex: 1; min-width: 240px; }
+.app-header > .search { width: min(100%, 360px); }
+.present-context { flex: 1; margin: 0; font-size: var(--text-sm); color: var(--color-ink-muted); }
+.present-button {
+  height: 34px;
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-surface);
+  background: var(--color-accent);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.present-button:hover { background: var(--color-accent-strong); }
+.present-button.is-on { color: var(--color-accent-strong); background: var(--color-accent-soft); box-shadow: inset 0 0 0 1px var(--color-accent); }
+.present-button:disabled { color: var(--color-ink-subtle); background: var(--color-bg); cursor: not-allowed; }
+.present-button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
-/* Desktop: overview (globe) and plant scatter on the left, country map on the
-   right, both plant views visible at once for brushing; country comparison
-   full width below. Narrow screens: one column in DOM (= reading/tab) order. */
+/* Main grid. Fallback (small screens): one scrolling column in DOM order. */
 .app-main {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(300px, 5fr) minmax(0, 8fr);
-  grid-template-areas:
-    'globe   country'
-    'scatter country'
-    'compare compare';
-  grid-template-rows: auto 1fr auto;
-  gap: var(--space-4);
-  align-items: start;
-  padding: var(--space-4) var(--space-5);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3);
 }
-.globe-panel { grid-area: globe; }
-.country-panel { grid-area: country; }
-.scatter-panel { grid-area: scatter; }
-.comparison-panel { grid-area: compare; }
-@media (max-width: 960px) {
-  .app-main { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; grid-template-rows: none; padding: var(--space-3); }
-  .globe-panel, .country-panel, .scatter-panel, .comparison-panel { grid-area: auto; }
-  .app-header { padding: var(--space-3); }
-}
-
 .panel {
+  position: relative; /* contains visually hidden (absolutely positioned) elements */
   min-width: 0;
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-3) var(--space-4);
   background: var(--color-surface);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-md);
 }
-@media (max-width: 960px) { .panel { padding: var(--space-3); } }
+
+/*
+ * Screen-fit layout: the whole dashboard is exactly one viewport high and the
+ * page never scrolls. Columns share the width; every panel is a flex column
+ * whose main view (globe, map, scatter) takes the remaining height. Only lists
+ * (plant table, basket list) scroll inside their own box.
+ */
+@media (min-width: 1100px) and (min-height: 620px) {
+  html, body { overflow: hidden; }
+  .app { position: relative; height: 100vh; min-height: 0; overflow: hidden; }
+  .app-main {
+    min-height: 0;
+    grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.65fr) minmax(400px, 1.15fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .app.is-presenting .app-main { grid-template-columns: minmax(0, 1.75fr) minmax(400px, 1fr); }
+  .app-main > .panel { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .summary-panel { overflow: auto !important; }
+}
+
+.summary-panel .panel-title { margin-bottom: var(--space-3); }
+.summary-panel > * { flex: none; }
+.summary-subtitle { margin-top: var(--space-4); }
+
 .panel-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-3); }
 .panel-title { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); }
 .panel-hint { margin: 0; font-size: var(--text-xs); color: var(--color-ink-subtle); }
 
 .app-footer {
-  padding: var(--space-3) var(--space-5) var(--space-5);
-  font-size: var(--text-xs);
+  padding: 0 var(--space-4) var(--space-2);
+  font-size: 11px;
   color: var(--color-ink-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .app-footer a { color: inherit; }
 
