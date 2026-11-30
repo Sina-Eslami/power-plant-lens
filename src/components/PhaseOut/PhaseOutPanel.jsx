@@ -17,7 +17,8 @@
  */
 import { useEffect, useMemo, useRef } from 'react';
 import * as d3 from 'd3';
-import { useData, useOwid, usePlants } from '../../state/data.jsx';
+import { useData, useOwid, usePlants, useRenewables } from '../../state/data.jsx';
+import { computePotential } from '../../data/potential.js';
 import { useSelection } from '../../state/selection.jsx';
 import { useSize } from '../../hooks/useSize.js';
 import { readTokens } from '../../design/tokens.js';
@@ -41,6 +42,8 @@ function PhaseOut({ iso3, presenting }) {
   const country = countryById.get(iso3);
   const { plants } = usePlants(iso3);
   const { data: owid } = useOwid(iso3);
+  const { data: renewables } = useRenewables(iso3);
+  const potential = useMemo(() => computePotential(renewables, country.offshore, state.assumptions), [renewables, country.offshore, state.assumptions]);
   const ids = useMemo(() => new Set(state.basket.filter((b) => b.iso3 === iso3).map((b) => b.id)), [state.basket, iso3]);
   const basket = useMemo(() => plants.filter((p) => ids.has(p.id)), [plants, ids]);
   const summary = useMemo(() => summarizeBasket(basket, country, owid), [basket, country, owid]);
@@ -91,6 +94,26 @@ function PhaseOut({ iso3, presenting }) {
           {summary.nonFossilCount > 0 && `${plural(summary.nonFossilCount, 'non-fossil plant')} in the basket (counted in MW, not in fossil shares).`}
         </p>
       )}
+
+      <section className="phaseout-section">
+        <h3 className="legend-title">
+          Energy balance check, not a firm replacement plan{' '}
+          <span
+            className="info"
+            tabIndex={0}
+            title="Annual energy only. Solar and wind vary by hour and season, while fossil plants can run on demand, so replacing them also needs storage, grid capacity and backup. Equal TWh per year is a necessary check, not proof that the replacement works."
+            aria-label="Why this is not a replacement plan: annual energy only; solar and wind vary by hour and season, so storage, grid and backup matter."
+          >
+            ⓘ
+          </span>
+        </h3>
+        <BalanceCheck
+          basket={summary.gen}
+          potential={potential}
+          demand={balance?.demand ?? null}
+          year={summary.year}
+        />
+      </section>
 
       <section className="phaseout-section">
         <h3 className="legend-title">Remaining capacity by fuel <span className="legend-channel">bar = remaining · outline = retired</span></h3>
@@ -156,7 +179,7 @@ function RemainingBars({ rows }) {
   useEffect(() => {
     if (!width) return;
     const LABEL = 104;
-    const VALUE = 120;
+    const VALUE = 134;
     const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.total) || 1]).range([LABEL, width - VALUE]);
     const svg = d3.select(svgRef.current).attr('width', width).attr('height', rows.length * ROW + 2);
     const g = svg.selectAll('g.r').data(rows, (r) => r.key).join((e) => {
@@ -260,3 +283,89 @@ function BalanceChart({ balance, basketTwh, note = true }) {
     </div>
   );
 }
+
+/**
+ * Energy balance check (T2): the basket's 2017 generation (reported vs.
+ * estimated) against the new solar + wind generation the CURRENT potential
+ * sliders imply, on one linear TWh axis, with demand as reference. Axis sized
+ * to the larger of demand and the basket; a larger renewable figure is broken.
+ */
+function BalanceCheck({ basket, potential, demand, year }) {
+  const ref = useRef(null);
+  const svgRef = useRef(null);
+  const { width } = useSize(ref);
+  const tokens = useMemo(() => readTokens(['color-ink', 'color-ink-muted', 'color-surface']), []);
+  const solar = potential.solar?.twh ?? 0;
+  const wind = potential.wind?.twh ?? 0;
+  const off = potential.offshore && !potential.offshore.missing ? potential.offshore.twh : 0;
+  const renew = solar + wind + off;
+  const basketTwh = (basket.reported + basket.estimated) / 1000;
+  const ROW = 26;
+  const LABEL = 112;
+  const VALUE = 74;
+
+  useEffect(() => {
+    if (!width) return;
+    const svg = d3.select(svgRef.current).attr('width', width).attr('height', 2 * ROW + 48);
+    svg.selectAll('*').remove();
+    const xMax = Math.max(demand ? demand * 1.15 : 0, basketTwh * 1.3, 1);
+    const x = d3.scaleLinear().domain([0, xMax]).nice().range([LABEL, width - VALUE]);
+    const top = 16;
+    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${top + 2 * ROW})`)
+      .call(d3.axisBottom(x).ticks(4).tickSize(-(2 * ROW)).tickSizeOuter(0));
+    svg.append('text').attr('class', 'ax-title').attr('x', width - VALUE).attr('y', top + 2 * ROW + 30).attr('text-anchor', 'end').text(`TWh per year (${year} for the basket)`);
+    const H = ROW - 8;
+    const label = (i, t) => svg.append('text').attr('class', 'bal-label').attr('x', 0).attr('y', top + i * ROW + ROW / 2).attr('dy', '0.35em').text(t);
+    const value = (i, t) => svg.append('text').attr('class', 'bal-value').attr('x', width - VALUE + 4).attr('y', top + i * ROW + ROW / 2).attr('dy', '0.35em').text(t);
+    const seg = (i, from, to, fill, opts = {}) => {
+      const x0 = x(Math.min(from, xMax));
+      const x1 = x(Math.min(to, xMax));
+      if (x1 <= x0) return;
+      svg.append('rect').attr('x', x0).attr('y', top + i * ROW + 4).attr('height', H).attr('width', x1 - x0)
+        .attr('fill', fill).attr('stroke', opts.stroke ?? tokens['color-surface']).attr('stroke-width', opts.sw ?? 0.75).attr('stroke-dasharray', opts.dash ?? null);
+    };
+    // (a) Basket: reported solid, estimated dashed outline + hatch (same convention as the badges).
+    label(0, 'Basket plants');
+    seg(0, 0, basket.reported / 1000, tokens['color-ink-muted']);
+    seg(0, basket.reported / 1000, basketTwh, 'url(#est-hatch)', { stroke: tokens['color-ink-muted'], sw: 1, dash: '3 2' });
+    value(0, `${basketTwh.toFixed(1)} TWh`);
+    // (b) New renewables at the current slider settings, in the fuel colours.
+    label(1, 'New solar + wind');
+    const wc = FUEL_BY_KEY.get('wind').color;
+    seg(1, 0, solar, FUEL_BY_KEY.get('solar').color);
+    seg(1, solar, solar + wind, wc);
+    seg(1, solar + wind, renew, wc, { stroke: tokens['color-ink-muted'], sw: 0.75, dash: '2 2' });
+    if (renew > xMax) {
+      const bx = x(xMax) - 12;
+      for (const dx of [0, 5]) svg.append('line').attr('x1', bx + dx - 3).attr('x2', bx + dx + 3).attr('y1', top + ROW + 4 + H + 2).attr('y2', top + ROW + 2).attr('stroke', tokens['color-surface']).attr('stroke-width', 2.5);
+    }
+    value(1, `${renew > xMax ? '⫽ ' : ''}${formatInt(renew)} TWh`);
+    if (demand) {
+      svg.append('line').attr('x1', x(demand)).attr('x2', x(demand)).attr('y1', top - 2).attr('y2', top + 2 * ROW).attr('stroke', tokens['color-ink']).attr('stroke-width', 2);
+      svg.append('text').attr('class', 'bal-value').attr('x', x(demand)).attr('y', top - 5).attr('text-anchor', 'middle').text(`demand ${Math.round(demand)} TWh`);
+    }
+  }, [width, basket, basketTwh, solar, wind, off, renew, demand, year, tokens]);
+
+  return (
+    <div ref={ref} className="balance-chart">
+      <svg ref={svgRef} role="img" aria-label={`Basket plants generated ${basketTwh.toFixed(1)} TWh in ${year}; new solar and wind at the current assumptions would generate ${formatInt(renew)} TWh per year; demand ${demand == null ? 'unknown' : Math.round(demand)} TWh.`}>
+        <defs>
+          <pattern id="est-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="4" stroke="#6a6e76" strokeWidth="1.2" />
+          </pattern>
+        </defs>
+      </svg>
+      <p className="legend-note">
+        {basketTwh > 0
+          ? renew >= basketTwh
+            ? `At the current assumptions (Potential tab), new solar + wind would produce ${fmtX(renew / basketTwh)} the basket’s ${year} generation in a year.`
+            : `At the current assumptions, new solar + wind would replace only ${formatPct(renew / basketTwh)} of the basket’s ${year} generation.`
+          : 'Add plants to the basket to compare.'}{' '}
+        New: solar {formatInt(solar)} · onshore wind {formatInt(wind)} · offshore {formatInt(off)} TWh. Basket: solid = reported, hatched = estimated.
+        Change the assumptions in the Potential tab.
+      </p>
+    </div>
+  );
+}
+
+const fmtX = (v) => (v >= 10 ? `${formatInt(v)}×` : `${v.toFixed(1)}×`);

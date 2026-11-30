@@ -293,3 +293,14 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 ### D41. Momentum: solar and wind share since 2000 on one shared axis
 - **Decision:** two small area-and-line charts (solar, wind) on the same y-axis, filled in the fuel colour, with a dark line on top (a pale yellow line alone would fall below the contrast requirement).
 - **Tasks:** T1 (transition momentum). **Theory:** small multiples with a shared scale (Tufte), so the two growth curves are directly comparable.
+
+---
+
+## Step 4: Phase-out plan check
+
+### D42. "Energy balance check, not a firm replacement plan"
+- **Decision:** in the Phase-out plan tab, two aligned bars on one linear TWh axis: (a) the basket's 2017 generation, split into reported (solid) and estimated (hatched, dashed outline, the same convention as the badges), and (b) the new solar + onshore + offshore generation implied by the *current* sliders, in the shared fuel colours, with national demand as a reference tick. The axis is sized to demand and the basket; a larger renewable figure is broken (⫽) and its value and breakdown are printed. An ⓘ tooltip explains why equal annual TWh is not a replacement: solar and wind vary by hour and season, so storage, grid and backup matter.
+- **Tasks:** T2 (can the shortlisted plants be replaced?), T5 (system balance).
+- **Data:** generation (Q) with provenance (C, 2 values); renewable estimate (derived Q, assumption-dependent).
+- **Theory:** aligned bars on a common scale for a direct magnitude comparison (Cleveland & McGill). Provenance stays visible in the aggregate (Rule 4). The title is deliberately honest about the level of evidence, so the view cannot be mistaken for a dispatch or adequacy study.
+- **Alternatives:** a hourly or seasonal profile (no hourly data in our sources); a single "replaced: yes/no" indicator (hides the assumptions and the uncertainty).
