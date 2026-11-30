@@ -216,11 +216,14 @@ To keep all views consistent across the codebase, enforce these shared rules in 
 # Dashboard documentation
 
 
-**Power Plant Lens** is an interactive dashboard for an energy-transition advisor who advises one national government at a time. It has three linked views:
+**Power Plant Lens** is an interactive dashboard for an energy-transition advisor who advises one national government at a time. It implements the task analysis above (T1–T5); every view exists because of one or more of those tasks. Current views:
 
-1. **World overview**: a rotatable globe. Click a country to make it the country being advised.
-2. **Country search**: type a country name, ISO code or common alias (e.g. "USA", "UK", "Holland") and press Enter.
-3. **Country view**: every power plant of the selected country, coloured by fuel and sized by capacity, with insets for detached territories.
+1. **World overview** (T1, T3, T4): a rotatable globe shaded by the fossil share of electricity (OWID, year slider, default 2017). Click a country to advise it; shift-click to add it to the comparison set.
+2. **Country search** (T3): type a country name, ISO code or common alias (e.g. "USA", "UK", "Holland"). `Enter` advises, `Shift+Enter` or "+ compare" adds to the comparison.
+3. **Comparison bar** (T4): the country being advised and the comparison set as removable chips.
+4. **Country plant view** (T1, T2, T3): every power plant of the advised country, coloured by fuel and sized by capacity, with Fossil / Renewables layer toggles, click-to-filter legend, hollow markers for unknown age, Reported/Estimated badges, and click-to-add to the **phase-out basket**.
+
+Why each design choice was made (task, data type, theory, alternatives) is recorded in **[DESIGN_LOG.md](DESIGN_LOG.md)**.
 
 Course: TU/e JBI100 Visualization. All visual rendering is done with D3 v7; React only handles layout and state.
 
@@ -251,7 +254,7 @@ You only need **Node.js**. Python is not required.
 
 **Production build (optional):** `npm run build` writes a static site to `dist/`. Preview it with `npm run preview`. Because the data is loaded with `fetch`, open it through a web server, not by double-clicking `index.html`.
 
-**Sharing a view:** the selected country is kept in the URL, e.g. `http://localhost:5173/#NLD`. Reloading or sharing that link opens the same country.
+**Sharing a view:** the advised country and the comparison set are kept in the URL, e.g. `http://localhost:5173/#NLD;compare=DEU,BEL`. Reloading or sharing that link opens the same selection.
 
 ### Troubleshooting
 | Problem | Fix |
@@ -267,11 +270,21 @@ You only need **Node.js**. Python is not required.
 | Where | Mouse / touch | Keyboard |
 |---|---|---|
 | Anywhere | | `/` jumps to the search field |
-| Search | click a result | `↑` `↓` move, `Enter` selects, `Esc` closes (press again to clear), `Home` / `End` |
-| Globe | drag to rotate, scroll or pinch to zoom, hover for details, click to select | `Tab` to the globe, then arrows rotate (`Shift` for bigger steps), `+` / `−` zoom, `Enter` selects the country at the centre |
-| Country map | scroll to zoom, drag to pan, hover a plant for details, click an inset to show it in the main map | arrows pan, `+` / `−` zoom, `0` resets, `N` / `P` step through plants from largest to smallest |
+| Search | click a result to advise it; "+ compare" adds it to the comparison | `↑` `↓` move, `Enter` advises, `Shift+Enter` toggles comparison, `Esc` closes (press again to clear), `Home` / `End` |
+| Globe | drag to rotate, scroll or pinch to zoom, hover for details, click to advise, **shift-click to compare**; year slider below | `Tab` to the globe, then arrows rotate (`Shift` for bigger steps), `+` / `−` zoom, `Enter` advises the country at the centre, `Shift+Enter` toggles it in the comparison |
+| Comparison bar | `×` removes a comparison country; hovering a chip outlines it on the globe | `Tab` to the `×` buttons |
+| Country map | scroll to zoom, drag to pan, hover a plant for details, **click a plant to add/remove it from the phase-out basket**, click an inset to show it in the main map | arrows pan, `+` / `−` zoom, `0` resets, `N` / `P` step through plants from largest to smallest, `Enter` toggles the current plant in the basket |
+| Fuel filters | layer buttons (Fossil + renewables / Fossil only / Renewables only); click a legend row to hide or show that fuel | `Tab` to the buttons, `Enter` / `Space` |
 
 ---
+
+## Architecture
+
+Three layers, each with one job:
+
+1. **Preprocessing** (`scripts/build-data.mjs`, Node): turns the two raw CSVs into small JSON files and applies the team's Shared Data Engineering Rules once (ISO3 join, OWID aggregates dropped, unknown commissioning years kept as `null`, reported and estimated generation stored separately). It runs automatically before `npm run dev` / `npm run build`.
+2. **Shared state** (`src/state/`): `DataProvider` loads the dataset-wide files once and per-country files on demand (`usePlants`, `useOwid`). `SelectionProvider` is the single store for everything views share: the **main country**, the **comparison set**, the hovered country, the **hovered plant**, **brushed plants**, the **phase-out basket** and the **fuel filter**. The main country and comparison set are mirrored in the URL hash. Views never talk to each other directly. They read and write this store, which is what links them: e.g. a plant hovered in one plant view is highlighted in every other, and a legend filter applies to every plant view.
+3. **Views** (`src/components/`): React handles layout, controls and accessibility; D3 does all drawing (globe and plants on canvas for speed, static map context and legends in SVG). Encodings shared by several views (fuel colours, size scale, derived metrics) are defined once (`design/tokens.js`, `data/fuel.js`, `CountryView/encoding.js`, `data/derive.js`) so every view encodes the same attribute the same way.
 
 ## Project structure
 
@@ -282,24 +295,29 @@ public/data/                           GENERATED, git-ignored (never edit by han
 src/
   main.jsx, App.jsx                    entry point and page layout
   app.css                              global layout (responsive grid)
-  design/tokens.css                    design tokens: the only place UI colours, type and spacing are defined
-  data/fuel.js                         fuel grouping + colours, shared by the pipeline AND the UI
-  state/data.jsx                       loads shared data once; usePlants(iso3) loads one country on demand
-  state/selection.jsx                  shared selection state + URL hash sync (the "linking")
+  design/tokens.css                    UI design tokens: neutrals, the single accent, type, spacing, motion
+  design/tokens.js                     DATA colour tokens (fuel palette, sequential ramp), defined once
+  data/fuel.js                         fuel grouping (8 groups + unclassified), shared by the pipeline AND the UI
+  data/derive.js                       derived plant metrics: 2017 generation + provenance, capacity factor, age
+  state/data.jsx                       loads shared data once; usePlants(iso3) / useOwid(iso3) load one country on demand
+  state/selection.jsx                  shared state (country, comparison, plants, basket, filters) + URL hash sync
   components/Globe/                    globe (React shell + pure-D3 renderer)
   components/CountrySearch/            ARIA combobox, matching logic, aliases
+  components/ComparisonBar/            advised country + comparison chips
   components/CountryView/              country map: parts (insets), encodings, canvas plant layer, legends
   components/Tooltip/                  shared tooltip
 ```
 
 ### Data pipeline
-`scripts/build-data.mjs` reads `data/globalpowerplantdatabasev130/global_power_plant_database.csv` and the Natural Earth 1:50m country boundaries (from the `world-atlas` package), and writes:
+`scripts/build-data.mjs` reads `data/globalpowerplantdatabasev130/global_power_plant_database.csv`, `data/owid_energy.csv` and the Natural Earth 1:50m country boundaries (from the `world-atlas` package), and writes:
 
 | File | Contents |
 |---|---|
 | `world.topo.json` | country geometry with **ISO 3166-1 alpha-3** ids (world-atlas uses ISO numeric codes) |
 | `countries.json` | one summary per country: plant count, total MW, MW and count per fuel group, data completeness |
-| `plants/<ISO3>.json` | one record per plant with only the fields the UI needs; loaded on demand when a country is selected |
+| `plants/<ISO3>.json` | one record per plant with only the fields the UI needs (incl. 2017 generation, reported and estimated kept separate); loaded on demand when a country is selected |
+| `owid-fossil-share.json` | fossil share of electricity for every country, 2000–2024 (globe) |
+| `owid/<ISO3>.json` | the OWID columns named in the task analysis for one country, 2000–2024; loaded on demand |
 | `meta.json` | dataset facts used in legends and notes |
 | `match-report.json` | every country that didn't match cleanly between the two sources |
 
@@ -313,26 +331,31 @@ Generated on every run; current result:
 - **Ashmore and Cartier Islands**: has the same ISO code as Australia (036), so it was merged into `AUS`.
 - **French Guiana (`GUF`)**: Natural Earth draws it as part of France, and the database itself lists plants there under both `GUF` (6) and `FRA` (9). Nothing is re-coded. On the globe it remains part of France, and the `GUF` country view still gets its own outline. `GUF` is reachable through search.
 - **Map units without an ISO code**: Somaliland, N. Cyprus, Indian Ocean Ter., Siachen Glacier. They are shown as "no data".
+- **OWID**: 220 countries with a valid 3-letter ISO code are kept; 40 aggregates and uncoded entities ("World", "Europe", "High-income countries", …) are dropped. **Kosovo** is the one WRI country with no OWID match, because OWID lists it without an ISO code. Its fossil share shows as "no data". The newest OWID year (2025) is incomplete and is not offered; the slider runs 2000–2024.
 - **74 map units have no plants in the database** (e.g. Greenland, Chad, Somalia, many small islands). They are hatched on the globe and say "no data". The full list is in `public/data/match-report.json`.
 
 ---
 
 ## Design decisions (What / Why / How)
 
+> The full, per-decision record (task served, data types, theory, alternatives considered) is **[DESIGN_LOG.md](DESIGN_LOG.md)**. This section is a summary.
+
 **Data (What):** the WRI Global Power Plant Database v1.3.0 has 34,936 plants in 167 countries. Each plant has a location (lat/lon), a quantitative attribute (capacity in MW, 1–22,500) and a categorical attribute (primary fuel, 15 values). Commissioning year is missing for 50% of plants and owner for 40%. The tooltip shows those gaps as "unknown" and never fills them in.
 
-**Tasks (Why):** the advisor first *locates* and *selects* one country (overview → selection). They then *explore* its plants: where the fossil capacity is, how large, of what age, and who owns it. Comparison of countries is the next milestone; the state model already holds a separate `comparison` set for it.
+**Tasks (Why):** see the task analysis (T1–T5) at the top of this README.
 
 **Encodings (How):**
 | Channel | Encodes | Why |
 |---|---|---|
 | position (equal-area map) | plant location | Spatial data. An azimuthal equal-area projection centred on each area keeps plant density truthful, unlike Web Mercator's inflated high latitudes. |
-| circle **area** (`d3.scaleSqrt`) | capacity | We judge circles by area, so radius ∝ value would exaggerate large plants. The domain is global (0–22,500 MW), so a circle means the same MW in every country. Plants under ≈ 90 MW are drawn at a 1.75 px minimum so they stay visible (stated in the legend). |
-| hue | fuel group (9) | Hue is the strongest channel for categories. Okabe–Ito colours are colour-blind safe. Fossil fuels are dark or warm, nuclear has its own hue, and renewables are cool, yellow or green. |
-| one accent colour | selection | Colour is reserved for data. The indigo accent is not a fuel hue, so "selected" can't be read as a fuel. |
-| hatching + paler tone | "no data" | Two channels, so no data is never mistaken for low capacity. |
+| circle **area** (`d3.scaleSqrt`) | capacity | We judge circles by area, so radius ∝ value would exaggerate large plants. The domain is global (0–22,500 MW), so a circle means the same MW in every country. Plants under ≈ 180 MW are drawn at a 2.5 px minimum so they stay visible (stated in the legend). |
+| hue | fuel group (8 + unclassified) | Hue is the strongest channel for categories. Okabe–Ito colours are colour-blind safe. Fossil fuels are dark or warm, nuclear has its own hue, and renewables are cool, yellow or green. |
+| filled vs hollow marker | commissioning year known / unknown | Unknown age (50% of plants) stays visible and is never drawn as "new". |
+| globe fill lightness (5 classes) | fossil share of electricity | Ordered data → luminance; low-chroma single hue so it can't be confused with a fuel hue or the accent. |
+| one accent colour | selection (advised country, comparison, basket) | Colour is reserved for data. The indigo accent is not a fuel hue, so "selected" can't be read as a fuel. Solid = advised, dashed = comparison. |
+| hatching + near-white tone | "no data" | Two channels, so no data is never mistaken for a low value. |
 
-**Fuel groups** (defined in `src/data/fuel.js`):
+**Fuel groups** (defined in `src/data/fuel.js`, colours in `src/design/tokens.js`; the 8 groups match OWID's electricity-mix categories, so plant-level and national views use the same categories and colours):
 | Group | Raw `primary_fuel` values |
 |---|---|
 | Coal | Coal, Petcoke |
@@ -343,7 +366,7 @@ Generated on every run; current result:
 | Wind | Wind |
 | Solar | Solar |
 | Other renewables | Biomass, Geothermal, Wave and Tidal, Waste |
-| Other / storage | Storage, Cogeneration, Other |
+| *Unclassified* (neutral grey, not a fuel group) | Storage, Cogeneration, Other (219 plants, 0.6%) |
 
 *Waste* is grouped as renewable by team decision. Note that the IEA and the EU count only the biodegradable part of municipal waste (about half) as renewable. Changing this is a one-line edit in `fuel.js`.
 
@@ -361,7 +384,7 @@ Generated on every run; current result:
 - Text colours meet WCAG AA (contrast ratios are listed in `tokens.css`).
 
 ### Adding a view later
-Write a self-contained component that reads `useSelection()` and `useData()` and place it in `App.jsx`. No existing view needs to change. For comparisons, call `actions.toggleComparison(iso3)` (e.g. on shift-click in `Globe.jsx`, where the hook point is marked) and read `state.comparison`. It is already kept in the URL (`#NLD;compare=DEU,BEL`).
+Write a self-contained component that reads `useSelection()` and `useData()` (and `usePlants` / `useOwid` for per-country data) and place it in `App.jsx`. No existing view needs to change. Use the shared encodings (`FUEL_GROUPS`, `makeRadius`, `derive.js`) so the new view encodes attributes the same way, and write hover / brush / basket changes through the shared actions so it is linked to every other view.
 
 ---
 
@@ -371,11 +394,12 @@ Write a self-contained component that reads `useSelection()` and `useData()` and
 | Dataset | Use | Licence |
 |---|---|---|
 | [Global Power Plant Database v1.3.0](https://datasets.wri.org/dataset/globalpowerplantdatabase), World Resources Institute (2021) | all plant data | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Our World in Data energy dataset](https://github.com/owid/energy-data) (`data/owid_energy.csv`), built from Ember and the Energy Institute *Statistical Review of World Energy* | national electricity mix, carbon intensity, demand, generation, net imports, 2000–2024 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Natural Earth](https://www.naturalearthdata.com/) Admin 0 countries, 1:50m (v4.1.0), via [world-atlas](https://github.com/topojson/world-atlas) 2.0.2 | country boundaries | Natural Earth: public domain; world-atlas: ISC |
 
 Citation: Global Energy Observatory, Google, KTH Royal Institute of Technology in Stockholm, Enipedia, World Resources Institute. 2019. *Global Power Plant Database*. Published on Resource Watch and Google Earth Engine.
 
-The other files in `data/` (World Energy Consumption, climate change dataset) are not used in this milestone.
+OWID citation: Hannah Ritchie, Pablo Rosado and Max Roser (2023), "Energy", published online at OurWorldinData.org.
 
 ### Libraries
 | Library | Version | Use | Licence |
@@ -395,16 +419,17 @@ Techniques and references:
 - WAI-ARIA Authoring Practices 1.2, combobox pattern.
 
 ### AI assistance
-This milestone was built with **Claude Code (Anthropic, model Claude Opus 5.5)**, used as a coding assistant under the team's direction:
+The dashboard code was built with **Claude Code (Anthropic, model Claude Opus 5.5)**, used as a coding assistant under the team's direction:
 
 - **Generated with AI support:**
-  - nearly all code in this milestone: `scripts/build-data.mjs` and everything in `src/`
+  - nearly all dashboard code: `scripts/build-data.mjs` and everything in `src/`
   - the code comments
-  - this README
+  - the dashboard documentation part of this README and the first draft of `DESIGN_LOG.md` (the rationale entries)
   - the inspection of the CSV's actual columns and values
   - the country-matching analysis
+- **Written by the team (not AI):** the dataset description and the task analysis (T1–T5) at the top of this README, and the data-exploration notebook.
 - **Decided by the team:**
-  - the task and requirements: D3 for rendering, the three linked views, the encodings asked for
+  - the task and requirements: D3 for rendering, the linked views per milestone, the encodings asked for (choropleth of fossil share, layer toggles, hollow unknown-age markers, provenance badges, phase-out basket)
   - grouping *Waste* under renewables
   - showing detached territories as separate inset boxes
   - generating the data at build time instead of committing it
