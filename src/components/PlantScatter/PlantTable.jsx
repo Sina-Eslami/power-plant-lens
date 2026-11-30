@@ -18,6 +18,8 @@ const COLUMNS = [
   { key: 'mw', label: 'MW', value: (p) => p.mw, type: 'num' },
   { key: 'age', label: 'Age 2017', value: (p) => plantAge(p), type: 'num' },
   { key: 'cf', label: 'Cap. factor', value: (p) => capacityFactor(p)?.value ?? null, type: 'num' },
+  { key: 'sitePv', label: 'Site solar', value: (p) => p.sitePv ?? null, type: 'num', title: 'PVOUT at the plant site, kWh/kWp/yr (Global Solar Atlas)' },
+  { key: 'siteCf', label: 'Site wind', value: (p) => p.siteCf ?? null, type: 'num', title: 'Wind capacity factor at the plant site, IEC class 2, 100 m (Global Wind Atlas)' },
 ];
 
 export default function PlantTable({ plants, iso3, basketIds, hoveredId, actions, onTip }) {
@@ -41,7 +43,7 @@ export default function PlantTable({ plants, iso3, basketIds, hoveredId, actions
     const active = sort.key === c.key;
     return (
       <th key={c.key} scope="col" aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'} className={c.type === 'num' ? 'is-num' : ''}>
-        <button type="button" onClick={() => setSort({ key: c.key, dir: active ? -sort.dir : c.type === 'num' ? -1 : 1 })}>
+        <button type="button" title={c.title} onClick={() => setSort({ key: c.key, dir: active ? -sort.dir : c.type === 'num' ? -1 : 1 })}>
           {c.label}
           <span aria-hidden="true" className="sort-icon">{active ? (sort.dir === 1 ? '▲' : '▼') : ''}</span>
         </button>
@@ -84,6 +86,8 @@ export default function PlantTable({ plants, iso3, basketIds, hoveredId, actions
                   {cf?.source === 'estimated' && <abbr title="Estimated by WRI (no reported generation)" className="est">E</abbr>}
                   {cf?.outOfRange && <span title="Outside 0–100%: data error" className="warn"> ⚠</span>}
                 </td>
+                <td className={p.sitePv == null ? 'is-num muted' : 'is-num'}>{p.sitePv == null ? '–' : formatInt(p.sitePv)}</td>
+                <td className={p.siteCf == null ? 'is-num muted' : 'is-num'}>{p.siteCf == null ? '–' : formatPct(p.siteCf)}</td>
                 <td className="is-num">
                   <input
                     type="checkbox"

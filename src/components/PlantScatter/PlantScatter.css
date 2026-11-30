@@ -33,3 +33,14 @@
 .plant-table .est { margin-left: 3px; font-size: 10px; text-decoration: none; border: 1px dashed var(--color-ink-subtle); border-radius: 2px; padding: 0 2px; color: var(--color-ink-muted); }
 .plant-table .warn { color: var(--color-warning); }
 .plant-table input[type='checkbox'] { accent-color: var(--color-accent); }
+
+/* ---- Step 5: configurable explorer ---- */
+.encoding-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-1); }
+.enc-select { display: flex; flex-direction: column; font-size: 11px; color: var(--color-ink-muted); }
+.enc-select select { margin-top: 1px; padding: 2px 4px; font: inherit; font-size: var(--text-xs); color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-rule-strong); border-radius: 4px; }
+.enc-select select:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.encoding-controls .link-button { font-size: var(--text-xs); margin-bottom: 3px; }
+.scatter-wrap .grid { stroke: var(--color-rule); }
+.enc-legend { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); margin-top: var(--space-1); font-size: 11px; color: var(--color-ink-muted); }
+.enc-ramp { display: inline-flex; align-items: center; gap: var(--space-2); }
+.cf-shape.is-square { border-radius: 0; }
