@@ -28,17 +28,29 @@ h1, h2, h3 { text-wrap: balance; }
 .app-subtitle { margin: 0; font-size: var(--text-sm); color: var(--color-ink-muted); }
 .app-header > .compare-bar { flex-basis: 100%; }
 
-/* Desktop: globe and country view side by side; narrow screens: stacked. */
+/* Desktop: overview (globe) and plant scatter on the left, country map on the
+   right, both plant views visible at once for brushing; country comparison
+   full width below. Narrow screens: one column in DOM (= reading/tab) order. */
 .app-main {
   flex: 1;
   display: grid;
   grid-template-columns: minmax(300px, 5fr) minmax(0, 8fr);
+  grid-template-areas:
+    'globe   country'
+    'scatter country'
+    'compare compare';
+  grid-template-rows: auto 1fr auto;
   gap: var(--space-4);
   align-items: start;
   padding: var(--space-4) var(--space-5);
 }
+.globe-panel { grid-area: globe; }
+.country-panel { grid-area: country; }
+.scatter-panel { grid-area: scatter; }
+.comparison-panel { grid-area: compare; }
 @media (max-width: 960px) {
-  .app-main { grid-template-columns: minmax(0, 1fr); padding: var(--space-3); }
+  .app-main { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; grid-template-rows: none; padding: var(--space-3); }
+  .globe-panel, .country-panel, .scatter-panel, .comparison-panel { grid-area: auto; }
   .app-header { padding: var(--space-3); }
 }
 

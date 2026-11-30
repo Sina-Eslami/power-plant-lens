@@ -12,6 +12,7 @@ import CountrySearch from './components/CountrySearch/CountrySearch.jsx';
 import Globe from './components/Globe/Globe.jsx';
 import CountryView from './components/CountryView/CountryView.jsx';
 import ComparisonBar from './components/ComparisonBar/ComparisonBar.jsx';
+import CountryComparison from './components/CountryComparison/CountryComparison.jsx';
 
 export default function App() {
   const { status, data, error } = useDataState();
@@ -47,6 +48,7 @@ export default function App() {
         <main className="app-main">
           <Globe />
           <CountryView />
+          <CountryComparison />
         </main>
         <footer className="app-footer">
           Data: <a href={data.meta.url}>{data.meta.publisher}, {data.meta.dataset} v{data.meta.version}</a> ({data.meta.license}) ·{' '}

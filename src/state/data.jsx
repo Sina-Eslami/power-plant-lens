@@ -131,3 +131,32 @@ export function owidValue(series, years, year) {
   const i = years.indexOf(year);
   return i < 0 ? null : series?.[i] ?? null;
 }
+
+/**
+ * OWID series for several countries at once (e.g. main + comparison set).
+ * Returns a Map iso3 → series|null, only including countries that finished loading.
+ */
+export function useOwidMany(isoList) {
+  const { countryById } = useData();
+  const key = isoList.join(',');
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const missing = isoList.filter((iso3) => countryById.get(iso3)?.hasOwid && !owidCache.has(iso3));
+    Promise.all(
+      missing.map((iso3) =>
+        getJson(`owid/${iso3}.json`)
+          .then((d) => owidCache.set(iso3, d))
+          .catch(() => owidCache.set(iso3, null)),
+      ),
+    ).then(() => !cancelled && missing.length && setTick((t) => t + 1));
+    return () => {
+      cancelled = true;
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return new Map(
+    isoList
+      .filter((iso3) => !countryById.get(iso3)?.hasOwid || owidCache.has(iso3))
+      .map((iso3) => [iso3, owidCache.get(iso3) ?? null]),
+  );
+}
