@@ -262,6 +262,24 @@ You only need **Node.js**. Python is not required.
 
 **Sharing a view:** the advised country and the comparison set are kept in the URL, e.g. `http://localhost:5173/#NLD;compare=DEU,BEL`. Reloading or sharing that link opens the same selection.
 
+### Renewable-resource layers (optional rebuild, needs Python)
+
+The solar and wind layers come from two large rasters that are **not in git**. Their small derived outputs (5.3 MB, `data/derived/renewables/`) **are** committed, so steps 1–5 above work without Python or the rasters. Rebuild them only if you change the processing:
+
+1. Download by hand (the atlases' terms forbid automated or bulk access to their web apps; our scripts never download anything):
+   - **Solar:** [Global Solar Atlas](https://globalsolaratlas.info/download/world), *World*, GIS data, **PVOUT** (LTAy_AvgDailyTotals, GeoTIFF, ≈ 350 MB). Put `PVOUT.tif` (and its `.xml`/`.pdf` metadata) in `data/`.
+   - **Wind:** [Global Wind Atlas](https://globalwindatlas.info/en/download/gis-files), *World*, **Capacity Factor, IEC class 2, 100 m** (GeoTIFF, ≈ 14 GB). Put `cf_iec2_cog_100m.tif` in `data/`.
+2. Create a Python environment and install the four packages (one time):
+   ```bash
+   python3 -m venv .venv
+   .venv/bin/pip install -r scripts/renewables/requirements.txt
+   ```
+3. Run `npm run data` once (the script needs the country shapes and plant list it writes), then:
+   ```bash
+   .venv/bin/python scripts/renewables/build_renewables.py   # ≈ 25 s on a laptop (M-series Mac)
+   npm run data                                              # merges the new outputs
+   ```
+
 ### Troubleshooting
 | Problem | Fix |
 |---|---|
@@ -416,7 +434,17 @@ Write a self-contained component that reads `useSelection()` and `useData()` (an
 
 Citation: Global Energy Observatory, Google, KTH Royal Institute of Technology in Stockholm, Enipedia, World Resources Institute. 2019. *Global Power Plant Database*. Published on Resource Watch and Google Earth Engine.
 
+| [Global Solar Atlas 2.0](https://globalsolaratlas.info) (Solargis, for the World Bank Group / ESMAP): `data/PVOUT.tif`, PVOUT long-term average of daily totals (kWh/kWp/day), 30″ (≈ 1 km), 60°S–65°N, data period up to 2025, file dated April 2026 | solar resource layer, solar potential, site PVOUT per plant | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) with a mandatory mediation/arbitration addition ([terms](https://globalsolaratlas.info/support/terms-of-use)) |
+| [Global Wind Atlas 4.0](https://globalwindatlas.info) (DTU, with the World Bank Group / ESMAP, data by Vortex): `data/cf_iec2_cog_100m.tif`, capacity factor of an IEC class 2 turbine at 100 m (fraction 0–1), 9″ (≈ 250 m), 64°S–80°N | wind resource layer, onshore wind potential, site CF per plant | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([terms](https://globalwindatlas.info/en/about/TermsOfUse)) |
+| [World Bank Data360](https://data360.worldbank.org), Global Wind Atlas offshore technical potential: `data/WB_GWA.csv` (2019, GW, fixed and floating foundations, per sea zone) | offshore wind potential (own EEZ only) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
 OWID citation: Hannah Ritchie, Pablo Rosado and Max Roser (2023), "Energy", published online at OurWorldinData.org.
+
+Solar attribution (as requested by the [Terms of Use](https://globalsolaratlas.info/support/terms-of-use)): Data obtained from the “Global Solar Atlas 2.0, a free, web-based application is developed and operated by the company Solargis s.r.o. on behalf of the World Bank Group, utilizing Solargis data, with funding provided by the Energy Sector Management Assistance Program (ESMAP). For additional information: https://globalsolaratlas.info
+
+Wind attribution (as requested by the [Terms of Use](https://globalwindatlas.info/en/about/TermsOfUse)): Data obtained from the Global Wind Atlas version 4.0, a free, web-based application developed, owned and operated by the Technical University of Denmark (DTU). The Global Wind Atlas version 4.0 is released in partnership with the World Bank Group, utilizing data provided by Vortex, using funding provided by the Energy Sector Management Assistance Program (ESMAP). For additional information: https://globalwindatlas.info. Reference: Davis, N. N. et al. (2023), *The Global Wind Atlas: A high-resolution dataset of climatologies and associated web-based application*, Bulletin of the American Meteorological Society 104(8), E1507–E1525, https://doi.org/10.1175/BAMS-D-21-0075.1.
+
+`data/WB_SOLAR_ATLAS.csv` (counts of solar measurement stations) is deliberately not used.
 
 ### Libraries
 | Library | Version | Use | Licence |

@@ -239,3 +239,24 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Theory:** presentation vs. exploration: the same encodings (so the advisor's explanation carries over) with the interaction affordances removed. Focus + context (basket emphasised, other plants faded but present, so the official sees what remains). Direct labelling instead of a tooltip, because hovering doesn't work in a screen-shared slide-like view. Labels try four positions and skip only those that fit nowhere, so they never overlap.
 - **Reuse:** the fading uses the same mechanism as brushing (D21), and the summary uses the same functions as the Phase-out tab (`data/basket.js`), so the two modes can't show different numbers.
 - **Alternatives:** exporting a PNG or PDF (static, loses tooltips during Q&A); a separate slide template (duplicates the encodings).
+
+---
+
+## Renewable potential: data processing (Step 1)
+
+### D34. Raster preprocessing: adaptive grids, true cell areas, yield tables
+- **Decision:** a Python step (rasterio) turns the two global rasters (solar PVOUT 30″, 43,200 × 15,000; wind CF 9″, 144,000 × 57,600) into small per-country files. For each country part (polygons within 3° of each other) it writes (a) a display grid of at most about 300 × 300 cells, so small countries stay detailed and large ones stay light, and (b) a **yield table**: area in km² per yield bin, best first, read on a finer grid (at most 1,200 cells along the longer side). Cell areas are true spherical areas, R²·Δλ·(sin φ₁ − sin φ₂), because a lat/lon cell at 60° covers half the area of one at the equator. Every read is windowed and decimated, so GDAL serves it from the files' overviews; a full raster is never loaded. Runtime is about 25 s.
+- **Tasks:** T1 (how far from potential), T3 (where the resource is), T2/T5 (replacement check).
+- **Data:** spatial field (continuous, sequential): kWh/kWp/day and capacity factor (0–1).
+- **Theory:** aggregation and level of detail for large data (Munzner ch. 13: reduce items before rendering). The yield table is a sufficient statistic for the "best land first" calculator, so the browser never needs the raw grid.
+- **Alternatives:** shipping raster tiles (tens of MB, and the full grid in the browser); a fixed grid size for every country (Luxembourg gets 4 cells, Russia millions); computing in the browser from GeoTIFF (impossible at 14 GB).
+- **Data issues:** solar has no data north of 65°N, so Iceland has **no solar data at all**. Partial solar coverage: Russia 41%, Greenland 10%, Norway 55%, Finland 64%, Sweden 71%, Canada 76%, USA 94% (Alaska), plus gaps over some islands (Fiji 14%, Cape Verde 74%). Partial wind coverage: Greenland 89%, Fiji 91%. 1,544 wind cells with slightly negative CF (minimum −0.011, physically impossible) are clipped to 0 and counted. "No data" is coded separately and never treated as 0.
+- **Committed outputs:** the rasters (0.35 + 14 GB) are git-ignored; their derived files (5.3 MB) are committed so that `npm run dev` works without Python or the rasters.
+
+### D35. Site resource per plant from the full-resolution rasters
+- **Decision:** each plant gets `sitePv` (PVOUT × 365, kWh/kWp/yr) and `siteCf` (wind CF), sampled at its exact coordinates from the native grids. Point reads are cheap, so no downsampling is needed. Missing stays null (301 plants without solar, mostly north of 65°N; 2 without wind).
+- **Tasks:** T2/T4: is an old fossil plant on a site with a strong solar or wind resource? (Usable as a plant-explorer axis in Step 5.)
+
+### D36. Offshore wind: own EEZ only, missing stays missing
+- **Decision:** offshore technical potential (World Bank / GWA 2019, GW) counts only the country's own Exclusive Economic Zone. Joint regime areas (8 countries), overlapping claims (7) and the Torres Strait protected zone (1) are reported but not added, so no sea area is counted twice. Missing values (15 in EEZ rows) stay null. A country with no rows has no sea zone in the data and shows "no offshore potential", not "missing".
+- **Tasks:** T1, T5.

@@ -8,6 +8,9 @@
  * Inputs
  *   data/globalpowerplantdatabasev130/global_power_plant_database.csv  (WRI GPPD v1.3.0)
  *   data/owid_energy.csv                                                (Our World in Data energy data)
+ *   data/WB_GWA.csv                                                     (World Bank Data360 / Global Wind Atlas: offshore wind potential, GW)
+ *   data/derived/renewables/*.json      solar/wind resource layers made by scripts/renewables/build_renewables.py
+ *                                       (committed: the raw rasters are 0.4 + 14 GB and not in git)
  *   node_modules/world-atlas/countries-50m.json                         (Natural Earth via world-atlas)
  *
  * Outputs (public/data/)
@@ -17,6 +20,7 @@
  *                       loaded on demand so the globe never downloads all ~35k plants
  *   owid-fossil-share.json  fossil share of electricity per country per year (globe choropleth)
  *   owid/<ISO3>.json    the OWID columns the tasks need, per country, 2000 onward (loaded on demand)
+ *   renewables/<ISO3>.json  solar + wind resource grids and yield tables (copied; loaded on demand)
  *   meta.json           dataset-level facts used by legends and coverage notes
  *   match-report.json   every country that did not match cleanly between the two sources
  *
@@ -41,6 +45,8 @@ const isoCountries = require('i18n-iso-countries');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CSV_PATH = path.join(ROOT, 'data/globalpowerplantdatabasev130/global_power_plant_database.csv');
 const OWID_PATH = path.join(ROOT, 'data/owid_energy.csv');
+const GWA_PATH = path.join(ROOT, 'data/WB_GWA.csv');
+const RENEWABLES_DIR = path.join(ROOT, 'data/derived/renewables');
 /** OWID trends are shown from 2000 onward (README T5: ~96% complete from then). */
 const OWID_FIRST_YEAR = 2000;
 const ATLAS_PATH = require.resolve('world-atlas/countries-50m.json');
@@ -115,6 +121,24 @@ for (const r of rows) {
 
   if (!byCountry.has(r.country)) byCountry.set(r.country, { name: r.country_long, plants: [] });
   byCountry.get(r.country).plants.push(plant);
+}
+
+// ---------------------------------------------------------------------------
+// 1b. Site resource per plant (sampled from the full-resolution atlases by the
+//     Python step): sitePv = PVOUT kWh/kWp/yr, siteCf = wind CF (IEC2, 100 m).
+//     Missing = null (e.g. solar north of 65°N), never 0.
+// ---------------------------------------------------------------------------
+const sitesPath = path.join(RENEWABLES_DIR, 'plant-sites.json');
+const hasRenewables = fs.existsSync(sitesPath);
+if (hasRenewables) {
+  const sites = JSON.parse(fs.readFileSync(sitesPath, 'utf8'));
+  for (const c of byCountry.values()) {
+    for (const p of c.plants) {
+      const [pv, cf] = sites[p.id] ?? [null, null];
+      p.sitePv = pv;
+      p.siteCf = cf;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -292,6 +316,34 @@ report.owid = {
 };
 
 // ---------------------------------------------------------------------------
+// 3c. Offshore wind technical potential (World Bank Data360, GWA, 2019, GW).
+//   Only the country's own Exclusive Economic Zone (EEZ) counts. Joint regime
+//   areas, overlapping claims and protected zones are shared or disputed;
+//   adding them would double count across countries, so they are only reported.
+//   Missing values (OBS_STATUS "O") stay null. A country with no rows at all
+//   has no sea zone in the data (e.g. landlocked): "no offshore potential".
+// ---------------------------------------------------------------------------
+const offshore = new Map();
+const offshoreOtherZones = [];
+for (const r of csvParse(fs.readFileSync(GWA_PATH, 'utf8').replace(/^\uFEFF/, ''))) {
+  const kind = r.INDICATOR === 'WB_GWA_POT_FIX_FND' ? 'fixedGw' : r.INDICATOR === 'WB_GWA_POT_FLT_FND' ? 'floatingGw' : null;
+  if (!kind) continue;
+  const value = r.OBS_STATUS === 'O' || r.OBS_VALUE === '' ? null : +r.OBS_VALUE;
+  if (r.COMP_BREAKDOWN_1 !== 'WB_GWA_EEZ') {
+    offshoreOtherZones.push({ iso3: r.REF_AREA, zone: r.COMP_BREAKDOWN_1.replace('WB_GWA_', ''), indicator: kind, gw: value, label: r.COMMENT_TS });
+    continue;
+  }
+  if (!offshore.has(r.REF_AREA)) offshore.set(r.REF_AREA, { fixedGw: null, floatingGw: null, year: +r.TIME_PERIOD });
+  offshore.get(r.REF_AREA)[kind] = value == null ? null : round(value, 2);
+}
+report.offshore = {
+  source: path.relative(ROOT, GWA_PATH),
+  countriesWithEez: offshore.size,
+  missingValues: [...offshore].flatMap(([iso3, o]) => ['fixedGw', 'floatingGw'].filter((k) => o[k] == null).map((k) => `${iso3} ${k}`)),
+  otherZonesNotAdded: offshoreOtherZones,
+};
+
+// ---------------------------------------------------------------------------
 // 4. Country summaries
 // ---------------------------------------------------------------------------
 /** Centre used by the globe's "rotate to country" animation: the centroid of
@@ -348,6 +400,9 @@ for (const [iso3, c] of byCountry) {
     ownerKnown,
     gen2017: gen,
     hasOwid: owidByIso.has(iso3),
+    // null = no sea zone in the World Bank data ("no offshore potential"), not missing data.
+    offshore: offshore.get(iso3) ?? null,
+    hasRenewables: hasRenewables && fs.existsSync(path.join(RENEWABLES_DIR, `${iso3}.json`)),
     hasGeometry: featureById.has(iso3),
     onGlobe: onGlobe.has(iso3), // false → only reachable via search
     center: centerOf(featureById.get(iso3), c.plants),
@@ -357,7 +412,7 @@ for (const [iso3, c] of byCountry) {
 for (const f of features) {
   if (byCountry.has(f.id)) continue;
   report.geometryWithoutPlants.push({ id: f.id, name: f.properties.name });
-  countries.push({ iso3: f.id, name: f.properties.name, sourceName: null, plants: 0, mw: 0, fossilMw: 0, groups: null, yearKnown: 0, mwYearUnknown: 0, ownerKnown: 0, gen2017: null, hasOwid: owidByIso.has(f.id), hasGeometry: true, onGlobe: true, center: centerOf(f) });
+  countries.push({ iso3: f.id, name: f.properties.name, sourceName: null, plants: 0, mw: 0, fossilMw: 0, groups: null, yearKnown: 0, mwYearUnknown: 0, ownerKnown: 0, gen2017: null, hasOwid: owidByIso.has(f.id), offshore: offshore.get(f.id) ?? null, hasRenewables: hasRenewables && fs.existsSync(path.join(RENEWABLES_DIR, `${f.id}.json`)), hasGeometry: true, onGlobe: true, center: centerOf(f) });
 }
 countries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
@@ -391,6 +446,15 @@ for (const [iso3, c] of owidByIso) {
 }
 write('owid-fossil-share.json', { years: OWID_YEARS, column: OWID_COLUMNS.fossilShare, values: fossilShare });
 
+// Renewable-resource layers: copied as-is (already compact; one file per country).
+if (hasRenewables) {
+  fs.mkdirSync(path.join(OUT_DIR, 'renewables'), { recursive: true });
+  for (const f of fs.readdirSync(RENEWABLES_DIR)) {
+    if (/^[A-Z_]+\.json$/.test(f)) fs.copyFileSync(path.join(RENEWABLES_DIR, f), path.join(OUT_DIR, 'renewables', f));
+  }
+}
+const renewablesIndex = hasRenewables ? JSON.parse(fs.readFileSync(path.join(RENEWABLES_DIR, 'index.json'), 'utf8')) : null;
+
 const all = [...byCountry.values()].flatMap((c) => c.plants);
 write('meta.json', {
   dataset: 'Global Power Plant Database',
@@ -417,6 +481,36 @@ write('meta.json', {
     lastYear: owidLastYear,
     wriCountriesWithoutOwid: report.owid.wriCountriesWithoutOwid.map((c) => c.iso3),
   },
+  renewables: renewablesIndex && {
+    // Citation texts copied verbatim from the atlases' Terms of Use pages
+    // (globalsolaratlas.info/support/terms-of-use, amended 2019-09-11;
+    //  globalwindatlas.info/en/about/TermsOfUse, amended 2025-05-01).
+    solar: {
+      dataset: 'Global Solar Atlas 2.0, PVOUT (long-term average, kWh/kWp)',
+      short: 'Global Solar Atlas 2.0 (Solargis / World Bank Group, ESMAP)',
+      attribution: 'Data obtained from the “Global Solar Atlas 2.0, a free, web-based application is developed and operated by the company Solargis s.r.o. on behalf of the World Bank Group, utilizing Solargis data, with funding provided by the Energy Sector Management Assistance Program (ESMAP). For additional information: https://globalsolaratlas.info',
+      license: 'CC BY 4.0, with a mandatory mediation/arbitration addition (see the Terms of Use)',
+      url: 'https://globalsolaratlas.info',
+      file: renewablesIndex.resources.solar.file,
+    },
+    wind: {
+      dataset: 'Global Wind Atlas 4.0, capacity factor IEC class 2, 100 m',
+      short: 'Global Wind Atlas 4.0 (DTU / World Bank Group, ESMAP)',
+      attribution: 'Data obtained from the Global Wind Atlas version 4.0, a free, web-based application developed, owned and operated by the Technical University of Denmark (DTU). The Global Wind Atlas version 4.0 is released in partnership with the World Bank Group, utilizing data provided by Vortex, using funding provided by the Energy Sector Management Assistance Program (ESMAP). For additional information: https://globalwindatlas.info',
+      reference: 'Davis, N. N. et al. (2023). The Global Wind Atlas: A high-resolution dataset of climatologies and associated web-based application. Bulletin of the American Meteorological Society 104(8), E1507–E1525. https://doi.org/10.1175/BAMS-D-21-0075.1',
+      license: 'CC BY 4.0',
+      url: 'https://globalwindatlas.info',
+      file: renewablesIndex.resources.wind.file,
+    },
+    offshore: {
+      dataset: 'World Bank Data360: Global Wind Atlas offshore technical potential (2019, GW, EEZ)',
+      license: 'CC BY 4.0',
+      url: 'https://data360.worldbank.org',
+    },
+    partialCoverage: renewablesIndex.partialCoverage,
+    noCoverage: renewablesIndex.noCoverage,
+    plantsWithoutSiteValue: renewablesIndex.plantsWithoutSiteValue,
+  },
 });
 report.geometryWithoutPlants.sort((a, b) => a.name.localeCompare(b.name));
 write('match-report.json', report);
@@ -437,4 +531,8 @@ log(`geometry without ISO code: ${report.geometryWithoutIsoCode.map((g) => g.fea
 log(`countries/territories on the map without plant data: ${report.geometryWithoutPlants.length}`);
 log(`OWID: ${owidByIso.size} countries with a valid ISO3 code kept, ${owidAggregatesDropped.size} aggregates/uncoded entities dropped, years ${OWID_FIRST_YEAR}–${owidLastYear}` + (report.owid.latestYearInFileButPartial ? ` (${report.owid.latestYearInFileButPartial} is partial and not offered)` : ''));
 for (const c of report.owid.wriCountriesWithoutOwid) log(`OWID: no data for WRI country ${c.iso3} ${c.name} (OWID lists it without an ISO code)`);
+log(hasRenewables
+  ? `renewables: resource layers for ${fs.readdirSync(path.join(OUT_DIR, 'renewables')).length} countries; site values merged into plants`
+  : 'WARNING renewables: data/derived/renewables/ not found; solar/wind views will be empty (run scripts/renewables/build_renewables.py)');
+log(`offshore wind: EEZ potential for ${offshore.size} countries; ${report.offshore.missingValues.length} missing values kept missing; ${offshoreOtherZones.length} JRA/OC/PZ rows reported, not added`);
 if (Object.keys(unknownFuels).length) log('WARNING unknown fuel values (grouped as "other"):', unknownFuels);

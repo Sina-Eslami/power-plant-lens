@@ -1,0 +1,7 @@
+# Python is only needed to REBUILD the renewable-resource layers from the
+# Global Solar / Wind Atlas GeoTIFFs (see README). The dashboard itself runs
+# without Python, from the committed outputs in data/derived/renewables/.
+rasterio>=1.4
+geopandas>=1.0
+numpy>=2.0
+pillow>=10
