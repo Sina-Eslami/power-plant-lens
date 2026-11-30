@@ -71,3 +71,4 @@
 }
 .globe-panel .panel-header { margin-bottom: var(--space-1); }
 .globe-legend { flex-shrink: 0; }
+@media (max-height: 860px) { .globe-source { display: none; } .globe-panel .panel-hint { display: none; } }

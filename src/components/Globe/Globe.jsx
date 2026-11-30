@@ -220,7 +220,7 @@ export default function Globe() {
           <li><span className="outline-swatch is-main" aria-hidden="true" />Country being advised</li>
           <li><span className="outline-swatch is-compare" aria-hidden="true" />Comparison</li>
         </ul>
-        <p className="legend-note">Source: Our World in Data, from Ember and the Energy Institute.</p>
+        <p className="legend-note globe-source">Source: Our World in Data, from Ember and the Energy Institute.</p>
       </div>
 
       <p className="sr-only" aria-live="polite">{announce}</p>
