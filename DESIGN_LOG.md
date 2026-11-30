@@ -227,7 +227,7 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Decision:** "Plants in this database account for 65% of the Netherlands' 2017 electricity generation", plus how much of that is reported vs. estimated. The same ratio is a header stat ("Coverage 2017") on every country. Ratios above 100% get an explicit caveat.
 - **Tasks:** T5 (`wri_coverage_ratio`), T2 (how far the basket figures can be trusted).
 - **Theory:** communicating data uncertainty in the users' language. A ministry audience reads a sentence more reliably than a ratio.
-- **Data issue:** the ratio can exceed 100% where WRI's modelled estimates exceed OWID's national total (e.g. some small or hydro-heavy countries), so we show the number and the caveat rather than capping it.
+- **Data issue:** across the 164 countries with both values, the median coverage is 77%, and 41 countries are below 50%. 16 countries exceed 105%, e.g. Luxembourg 250%, Armenia 206%, Bahrain 168%, where WRI's plant figures (mostly modelled estimates) exceed OWID's national total. We show the number with a caveat rather than capping it.
 
 ---
 
