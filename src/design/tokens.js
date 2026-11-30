@@ -46,10 +46,20 @@ export const FUEL_PALETTE = {
  */
 export const SEQ_RAMP = ['#ebe3d3', '#d2c2a5', '#ae987a', '#857055', '#574934'];
 
+/**
+ * Resource background (solar PVOUT / wind CF) under the plant map: 6 classes
+ * of a LOW-CHROMA slate ramp, light = low, dark = high (L* ≈ 96 → 55).
+ * Deliberately quiet: it is context under the plants, so it must not compete
+ * with, or be mistaken for, any fuel hue (it is greyer than wind's sky blue
+ * and hydro's blue), the warm-grey fossil-share ramp, or the indigo accent.
+ */
+export const RESOURCE_RAMP = ['#f2f4f6', '#dde3e8', '#c5cfd7', '#a9b6c2', '#8c9cab', '#6f8294'];
+
 /** Mirror the data colours to CSS custom properties (called once in main.jsx). */
 export function applyDataTokens(root = document.documentElement) {
   for (const [key, color] of Object.entries(FUEL_PALETTE)) root.style.setProperty(`--fuel-${key}`, color);
   SEQ_RAMP.forEach((color, i) => root.style.setProperty(`--seq-${i + 1}`, color));
+  RESOURCE_RAMP.forEach((color, i) => root.style.setProperty(`--res-${i + 1}`, color));
 }
 
 /**

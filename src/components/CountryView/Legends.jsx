@@ -136,3 +136,40 @@ export function SizeLegend({ radius }) {
     </figure>
   );
 }
+
+/**
+ * Resource background legend: 6 classes over THIS country's range, in real
+ * units (kWh/kWp/yr for solar, capacity factor % for wind).
+ */
+export function ResourceLegend({ resource }) {
+  const { key, ramp, breaks, record } = resource;
+  const fmt = key === 'solar' ? (v) => formatInt(v * 365) : (v) => `${Math.round(v * 100)}%`;
+  const partial = record.insideKm2 > 0 && record.validKm2 / record.insideKm2 < 0.99;
+  return (
+    <figure className="legend resource-legend">
+      <figcaption className="legend-title">
+        {key === 'solar' ? 'Solar resource' : 'Wind resource'} <span className="legend-channel">background lightness</span>
+      </figcaption>
+      <div className="resource-ramp" aria-hidden="true">
+        {ramp.map((c) => <span key={c} style={{ background: c }} />)}
+      </div>
+      <div className="resource-ticks">
+        <span>{fmt(breaks.lo)}</span>
+        <span>{key === 'solar' ? 'kWh/kWp/yr' : 'capacity factor'}</span>
+        <span>{fmt(breaks.hi)}</span>
+      </div>
+      {partial && (
+        <p className="legend-note">
+          <span className="resource-nodata" aria-hidden="true" />
+          No data for {formatPct(1 - record.validKm2 / record.insideKm2)} of the land
+          {key === 'solar' ? ' (the atlas stops at 65°N)' : ''}.
+        </p>
+      )}
+      <p className="legend-note">
+        Scaled to this country’s range. {key === 'solar'
+          ? 'PV output of a standard fixed-tilt system. Source: Global Solar Atlas 2.0 (Solargis / World Bank, ESMAP).'
+          : 'Capacity factor of an IEC class 2 turbine at 100 m. Source: Global Wind Atlas 4.0 (DTU / World Bank, ESMAP).'}
+      </p>
+    </figure>
+  );
+}

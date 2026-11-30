@@ -19,6 +19,8 @@
  *                 filter for every plant view, so they always agree.
  *   presenting    presentation mode (M5): exploratory controls hidden, the
  *                 basket and its impact shown full-screen for a ministry.
+ *   resourceLayer 'off' | 'solar' | 'wind': background under the plant map;
+ *                 also set by the potential view when its sliders are used.
  *
  * URL hash sync: `main` and `comparison` are mirrored in the hash, e.g. #NLD or
  * #NLD;compare=DEU,BEL, so a view can be shared or reloaded. The rest is
@@ -28,7 +30,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer } from 'react
 
 const SelectionContext = createContext(null);
 
-const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [], presenting: false };
+const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [], presenting: false, resourceLayer: 'off' };
 
 function reducer(state, action) {
   switch (action.type) {
@@ -68,6 +70,8 @@ function reducer(state, action) {
       return { ...state, basket: state.basket.filter((b) => action.iso3 && b.iso3 !== action.iso3) };
     case 'setPresenting':
       return { ...state, presenting: action.on, hovered: null, hoveredPlant: null };
+    case 'setResourceLayer':
+      return state.resourceLayer === action.layer ? state : { ...state, resourceLayer: action.layer };
     case 'setHiddenFuels':
       return { ...state, hiddenFuels: action.keys };
     case 'toggleFuel': {
@@ -138,6 +142,7 @@ export function SelectionProvider({ children, isValid = () => true }) {
       clearBasket: (iso3) => dispatch({ type: 'clearBasket', iso3 }),
       setHiddenFuels: (keys) => dispatch({ type: 'setHiddenFuels', keys }),
       setPresenting: (on) => dispatch({ type: 'setPresenting', on }),
+      setResourceLayer: (layer) => dispatch({ type: 'setResourceLayer', layer }),
       toggleFuel: (key) => dispatch({ type: 'toggleFuel', key }),
     }),
     [],

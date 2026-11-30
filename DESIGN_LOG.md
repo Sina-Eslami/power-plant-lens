@@ -260,3 +260,11 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 ### D36. Offshore wind: own EEZ only, missing stays missing
 - **Decision:** offshore technical potential (World Bank / GWA 2019, GW) counts only the country's own Exclusive Economic Zone. Joint regime areas (8 countries), overlapping claims (7) and the Torres Strait protected zone (1) are reported but not added, so no sea area is counted twice. Missing values (15 in EEZ rows) stay null. A country with no rows has no sea zone in the data and shows "no offshore potential", not "missing".
 - **Tasks:** T1, T5.
+
+### D37. Resource background under the plant map (Off / Solar / Wind)
+- **Decision:** a toggle draws solar PVOUT (kWh/kWp/yr) or wind capacity factor (%) as a background under the plants, in 6 classes of a **low-chroma slate** ramp (light = low). The classes span the **country's own range** (2nd–98th percentile by area), and the legend shows real values. "No data" is hatched, not drawn as low. A corner readout gives the exact value under the pointer.
+- **Tasks:** T3 (where is the resource; spatial co-location of fossil plants and good renewable sites), T1.
+- **Data:** continuous spatial field (sequential, quantitative) under discrete point marks (plants).
+- **Theory:** layering: the background is a context layer and must stay low in the visual hierarchy, so it uses lightness only, with low chroma and a light top end, while the plants keep saturated hues, hairline strokes and the foreground. Sequential data → lightness ramp. The slate hue is not a fuel colour (greyer than wind's sky blue and hydro's blue), not the warm grey of the globe and not the accent. Country-relative classes, because the task is *within*-country location; absolute values are kept honest through the legend and readout.
+- **Rendering:** the grid is lat/lon and the map is azimuthal equal-area, so each screen pixel block is inverse-projected into the grid (once per projection and zoom end); during zoom the cached image is stretched. 3.4 ms per zoom frame for Spain with the layer on.
+- **Alternatives:** a global fixed scale (the Netherlands would be a single flat class); a multi-hue or viridis ramp (competes with fuel hues); contour lines (harder to read under 800 point marks); drawing the layer in insets too (too small to read; left out).

@@ -160,3 +160,31 @@ export function useOwidMany(isoList) {
       .map((iso3) => [iso3, owidCache.get(iso3) ?? null]),
   );
 }
+
+const renewablesCache = new Map();
+
+/**
+ * Solar + wind resource layers and yield tables of one country (made by
+ * scripts/renewables/build_renewables.py), loaded on demand and cached.
+ */
+export function useRenewables(iso3) {
+  const { countryById } = useData();
+  const has = !!countryById.get(iso3)?.hasRenewables;
+  const [result, setResult] = useState({ iso3: null, status: 'idle', data: null });
+  useEffect(() => {
+    if (!iso3 || !has) return setResult({ iso3, status: 'ready', data: null });
+    if (renewablesCache.has(iso3)) return setResult({ iso3, status: 'ready', data: renewablesCache.get(iso3) });
+    let cancelled = false;
+    setResult({ iso3, status: 'loading', data: null });
+    getJson(`renewables/${iso3}.json`)
+      .then((data) => {
+        renewablesCache.set(iso3, data);
+        if (!cancelled) setResult({ iso3, status: 'ready', data });
+      })
+      .catch((error) => !cancelled && setResult({ iso3, status: 'error', data: null, error }));
+    return () => {
+      cancelled = true;
+    };
+  }, [iso3, has]);
+  return useMemo(() => (result.iso3 === iso3 ? result : { iso3, status: 'loading', data: null }), [result, iso3]);
+}

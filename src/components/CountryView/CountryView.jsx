@@ -19,7 +19,10 @@
  * phase-out basket (T2).
  */
 import { useCallback, useMemo, useState } from 'react';
-import { owidValue, useData, useOwid, usePlants } from '../../state/data.jsx';
+import { owidValue, useData, useOwid, usePlants, useRenewables } from '../../state/data.jsx';
+import { RESOURCE_RAMP } from '../../design/tokens.js';
+import { classBreaks } from './resourceLayer.js';
+import { ResourceLegend } from './Legends.jsx';
 import { coverage } from '../../data/basket.js';
 import { useSelection } from '../../state/selection.jsx';
 import { FUEL_GROUPS } from '../../data/fuel.js';
@@ -80,6 +83,7 @@ function CountryDetail({ iso3 }) {
   const feature = featureById.get(iso3) ?? null;
   const { status, plants } = usePlants(iso3);
   const { data: owid } = useOwid(iso3);
+  const { data: renewables } = useRenewables(iso3);
   const [focusKey, setFocusKey] = useState(null);
   const [tip, setTip] = useState(null);
   const [announce, setAnnounce] = useState('');
@@ -114,6 +118,20 @@ function CountryDetail({ iso3 }) {
   const activeLayer = LAYERS.find((l) => sameSet(l.hidden, state.hiddenFuels));
   const share2017 = owidValue(fossilShare.values[iso3], fossilShare.years, REFERENCE_YEAR);
   const mapProps = { countryFeature: feature, neighbours, radius, hiddenFuels: state.hiddenFuels, basketIds, hoveredId: state.hoveredPlant, brushedIds, onHoverPlant };
+
+  // Resource background (T3): solar PVOUT or wind CF under the plants. Shared state, so
+  // the potential view can switch it on and tint the cells its sliders put "in use".
+  const layerKey = state.resourceLayer;
+  const resource = useMemo(() => {
+    const record = layerKey !== 'off' ? renewables?.[layerKey] : null;
+    if (!record || !record.table.length) return null;
+    const breaks = classBreaks(record, RESOURCE_RAMP.length);
+    if (!breaks) return null;
+    const format = layerKey === 'solar'
+      ? (v) => `Solar here: ${formatInt(v * 365)} kWh/kWp/yr`
+      : (v) => `Wind here: ${Math.round(v * 100)}% capacity factor`;
+    return { key: layerKey, record, ramp: RESOURCE_RAMP, classOf: breaks.classOf, breaks, format };
+  }, [layerKey, renewables]);
 
   const yearShare = country.plants ? country.yearKnown / country.plants : 0;
   const ownerShare = country.plants ? country.ownerKnown / country.plants : 0;
@@ -183,6 +201,20 @@ function CountryDetail({ iso3 }) {
               </button>
             ))}
           </div>
+          <div className="segmented" role="group" aria-label="Map background: renewable resource">
+            {[['off', 'No background'], ['solar', 'Solar'], ['wind', 'Wind']].map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={layerKey === k}
+                className={layerKey === k ? 'is-on' : ''}
+                disabled={k !== 'off' && !country.hasRenewables}
+                onClick={() => actions.setResourceLayer(k)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {!activeLayer && (
             <span className="filter-note">
               Custom filter ·{' '}
@@ -227,6 +259,7 @@ function CountryDetail({ iso3 }) {
                 </div>
                 <PlantMap
                   {...boxProps}
+                  resource={resource}
                   part={focused}
                   interactive
                   onClickPlant={presenting ? undefined : onClickPlant}
@@ -260,6 +293,7 @@ function CountryDetail({ iso3 }) {
 
         <aside className="legend-column" aria-label="Legend and data notes">
           <FuelLegend groups={country.groups} totalMw={country.mw} hidden={state.hiddenFuels} onToggle={presenting ? undefined : actions.toggleFuel} />
+          {resource && <ResourceLegend resource={resource} />}
           <SizeLegend radius={radius} />
           <AgeLegend country={country} />
           {presenting && inBasket.length > 0 && (
