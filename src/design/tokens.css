@@ -6,7 +6,8 @@
  *   - Exactly one accent (indigo) marks selection, focus and interactive state.
  *     It is deliberately not one of the Okabe–Ito fuel hues, so "selected"
  *     can never be read as a fuel type.
- *   - Fuel colours are data colours and live in src/data/fuel.js, not here.
+ *   - Data colours (fuel palette, sequential ramp) are defined once in
+ *     tokens.js and mirrored here as --fuel-* and --seq-* at start-up.
  * D3 code reads these values at runtime through src/design/tokens.js, so canvas
  * and SVG drawings stay in sync with the CSS.
  *
@@ -31,15 +32,19 @@
   --color-accent-strong: #2a2c8c;
   --color-accent-soft: #e9e9f8;
 
+  /* Status: only for data-quality warnings (e.g. capacity factor outside 0–100%). 7.0:1 on its soft background. */
+  --color-warning: #8a4100;
+  --color-warning-soft: #fff1df;
+
   /* Maps: globe */
   --color-ocean: #edf0f3;
   --color-ocean-shade: #d9dfe5;
   --color-graticule: #dde2e8;
-  --color-land: #d3cfc6;
-  --color-land-hover: #aaa498;
-  --color-land-nodata: #ece9e3;
-  --color-hatch: #c9c5bc;
+  /* Land fills are data (SEQ_RAMP in tokens.js); only "no data" is a UI colour. */
+  --color-land-nodata: #faf9f6;
+  --color-hatch: #b9b4aa;
   --color-border-land: #ffffff;
+  --color-halo: #ffffff; /* separates outlines and markers from whatever is beneath */
 
   /* Maps: country view */
   --color-map-water: #f7f8f9;

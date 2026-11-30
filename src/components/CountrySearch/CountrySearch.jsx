@@ -13,6 +13,9 @@
  *
  * Selecting a result calls the same action as a globe click (selectMain), so
  * every linked view responds identically regardless of where selection began.
+ * "+ compare" (mouse) or Shift+Enter (keyboard) toggles the result in the
+ * comparison set instead (same action as shift-click on the globe); the list
+ * stays open so several comparison countries can be added in a row.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useData } from '../../state/data.jsx';
@@ -23,7 +26,7 @@ import './CountrySearch.css';
 
 export default function CountrySearch() {
   const { countryList } = useData();
-  const { actions } = useSelection();
+  const { state, actions } = useSelection();
   const index = useMemo(() => buildIndex(countryList), [countryList]);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -66,11 +69,25 @@ export default function CountrySearch() {
     actions.setHovered(null);
   }
 
+  const [compareMsg, setCompareMsg] = useState('');
+
   function choose(hit) {
     if (!hit) return;
     actions.selectMain(hit.country.iso3);
     setQuery('');
     close();
+  }
+
+  function compare(hit) {
+    if (!hit) return;
+    const c = hit.country;
+    if (c.iso3 === state.main) {
+      setCompareMsg(`${c.name} is the country being advised.`);
+      return;
+    }
+    const removing = state.comparison.includes(c.iso3);
+    actions.toggleComparison(c.iso3);
+    setCompareMsg(`${c.name} ${removing ? 'removed from' : 'added to'} the comparison.`);
   }
 
   function onKeyDown(e) {
@@ -92,7 +109,11 @@ export default function CountrySearch() {
         if (expanded && n) { e.preventDefault(); setActive(n - 1); }
         break;
       case 'Enter':
-        if (expanded && n) { e.preventDefault(); choose(results[active]); }
+        if (expanded && n) {
+          e.preventDefault();
+          if (e.shiftKey) compare(results[active]);
+          else choose(results[active]);
+        }
         break;
       case 'Escape':
         e.preventDefault();
@@ -106,7 +127,7 @@ export default function CountrySearch() {
   const status = !query.trim()
     ? ''
     : results.length
-      ? `${results.length} ${results.length === 1 ? 'country' : 'countries'} found. Use up and down arrows to review, Enter to select.`
+      ? `${results.length} ${results.length === 1 ? 'country' : 'countries'} found. Use up and down arrows to review, Enter to advise, Shift+Enter to add to or remove from the comparison.`
       : 'No matching country.';
 
   return (
@@ -133,6 +154,7 @@ export default function CountrySearch() {
         placeholder="Search a country (e.g. Netherlands, USA, KEN)"
         value={query}
         onChange={(e) => {
+          setCompareMsg('');
           setQuery(e.target.value);
           setActive(0); // first match is always highlighted after typing
           setOpen(true);
@@ -150,6 +172,7 @@ export default function CountrySearch() {
         {expanded &&
           results.map((hit, i) => {
             const c = hit.country;
+            const inCompare = state.comparison.includes(c.iso3);
             return (
               <li
                 key={c.iso3}
@@ -170,14 +193,30 @@ export default function CountrySearch() {
                 </span>
                 <span className="search-option-meta">
                   {!c.iso3.startsWith('_') && <span className="search-code">{c.iso3}</span>}
-                  {c.plants > 0 ? `${formatInt(c.plants)} plants · ${formatMw(c.mw)}` : <em>no data</em>}
+                  {c.plants > 0 ? `${formatInt(c.plants)} plants · ${formatMw(c.mw)}` : <em>no plants</em>}
                 </span>
+                {/* Mouse shortcut; keyboard users have Shift+Enter (announced in the status), so this
+                    stays out of the accessibility tree: options must not contain interactive children. */}
+                {c.iso3 !== state.main && (
+                  <span
+                    className={inCompare ? 'search-compare is-on' : 'search-compare'}
+                    aria-hidden="true"
+                    title={inCompare ? 'Remove from comparison (Shift+Enter)' : 'Add to comparison (Shift+Enter)'}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      compare(hit);
+                    }}
+                  >
+                    {inCompare ? '✓ compare' : '+ compare'}
+                  </span>
+                )}
               </li>
             );
           })}
       </ul>
       <p className="sr-only" role="status" aria-live="polite">
-        {status}
+        {compareMsg || status}
       </p>
     </div>
   );

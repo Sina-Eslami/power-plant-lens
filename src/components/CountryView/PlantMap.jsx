@@ -39,7 +39,11 @@ function fitProjection(part, width, height, pad) {
 }
 
 const PlantMap = forwardRef(function PlantMap(
-  { part, countryFeature, neighbours, radius, interactive = false, ariaLabel, onHoverPlant, onActivate, onAnnounce },
+  {
+    part, countryFeature, neighbours, radius, interactive = false, ariaLabel,
+    hiddenFuels, basketIds, hoveredId, brushedIds,
+    onHoverPlant, onClickPlant, onActivate, onAnnounce,
+  },
   ref,
 ) {
   const wrapRef = useRef(null);
@@ -47,11 +51,23 @@ const PlantMap = forwardRef(function PlantMap(
   const gRef = useRef(null);
   const { width, height } = useSize(wrapRef);
   const transformRef = useRef(d3.zoomIdentity);
-  const hoverRef = useRef(null);
   const stepRef = useRef(-1);
   const zoomRef = useRef(null);
   const [zoomed, setZoomed] = useState(false); // shows the "Reset view" button
-  const colors = useMemo(() => readTokens(['color-plant-stroke', 'color-accent']), []);
+  const colors = useMemo(() => {
+    const t = readTokens(['color-plant-stroke', 'color-accent', 'color-ink', 'color-halo']);
+    return { stroke: t['color-plant-stroke'], accent: t['color-accent'], ink: t['color-ink'], halo: t['color-halo'] };
+  }, []);
+
+  // Shared state (ids) → per-part index structures for the canvas renderer.
+  const indexById = useMemo(() => new Map(part.plants.map((p, i) => [p.id, i])), [part.plants]);
+  const visible = useMemo(() => {
+    const hidden = new Set(hiddenFuels);
+    return Uint8Array.from(part.plants, (p) => (hidden.has(p.group) ? 0 : 1));
+  }, [part.plants, hiddenFuels]);
+  const brushed = useMemo(() => (brushedIds ? Uint8Array.from(part.plants, (p) => (brushedIds.has(p.id) ? 1 : 0)) : null), [part.plants, brushedIds]);
+  const basket = useMemo(() => new Set([...basketIds].map((id) => indexById.get(id)).filter((i) => i != null)), [basketIds, indexById]);
+  const hovered = hoveredId != null ? indexById.get(hoveredId) ?? null : null;
 
   const projection = useMemo(
     () => (width && height ? fitProjection(part, width, height, interactive ? R_MAX * 0.6 + 8 : 8) : null),
@@ -81,11 +97,13 @@ const PlantMap = forwardRef(function PlantMap(
       width,
       height,
       dpr: window.devicePixelRatio || 1,
-      highlight: hoverRef.current,
-      strokeColor: colors['color-plant-stroke'],
-      accent: colors['color-accent'],
+      visible,
+      brushed,
+      basket,
+      hovered,
+      colors,
     });
-  }, [part.plants, projected, radius, width, height, colors]);
+  }, [part.plants, projected, radius, width, height, colors, visible, brushed, basket, hovered]);
 
   // Canvas size (device-pixel aware for sharp circles on retina screens).
   useEffect(() => {
@@ -106,6 +124,7 @@ const PlantMap = forwardRef(function PlantMap(
     const zoom = d3
       .zoom()
       .scaleExtent(ZOOM_EXTENT)
+      .clickDistance(4) // a click with a tiny jitter still toggles the basket instead of counting as a pan
       .translateExtent([[0, 0], [width, height]])
       .on('zoom', (event) => {
         transformRef.current = event.transform;
@@ -126,18 +145,24 @@ const PlantMap = forwardRef(function PlantMap(
   };
 
   function setHover(i, clientX, clientY) {
-    if (hoverRef.current !== i) {
-      hoverRef.current = i;
-      draw();
-    }
     onHoverPlant?.(i == null ? null : part.plants[i], clientX, clientY);
+  }
+
+  function hitTest(e) {
+    const rect = wrapRef.current.getBoundingClientRect();
+    return plantAt({ plants: part.plants, projected, transform: transformRef.current, radius, visible }, [e.clientX - rect.left, e.clientY - rect.top]);
   }
 
   function onPointerMove(e) {
     if (!projected || e.buttons) return; // no tooltips while panning
-    const rect = wrapRef.current.getBoundingClientRect();
-    const i = plantAt({ plants: part.plants, projected, transform: transformRef.current, radius }, [e.clientX - rect.left, e.clientY - rect.top]);
-    setHover(i, e.clientX, e.clientY);
+    setHover(hitTest(e), e.clientX, e.clientY);
+  }
+
+  function onClick(e) {
+    if (!interactive) return onActivate?.();
+    if (!projected) return;
+    const i = hitTest(e);
+    if (i != null) onClickPlant?.(part.plants[i]);
   }
 
   function onKeyDown(e) {
@@ -153,9 +178,10 @@ const PlantMap = forwardRef(function PlantMap(
     const pan = 60 / transformRef.current.k;
     const n = part.plants.length;
     const step = (dir) => {
-      if (!n) return;
-      stepRef.current = (stepRef.current + dir + n) % n;
-      const i = stepRef.current;
+      if (!n || !visible.some(Boolean)) return;
+      let i = stepRef.current;
+      do i = (i + dir + n) % n; while (!visible[i]); // skip plants hidden by the fuel filter
+      stepRef.current = i;
       // Bring the plant into view if it is off-screen.
       const t = transformRef.current;
       const sx = t.x + t.k * projected.x[i];
@@ -164,8 +190,9 @@ const PlantMap = forwardRef(function PlantMap(
       const [cx, cy] = screenPos(i);
       setHover(i, cx, cy);
       const p = part.plants[i];
-      onAnnounce?.(`Plant ${i + 1} of ${n} by size: ${p.name}, ${p.fuel}, ${Math.round(p.mw)} megawatts.`);
+      onAnnounce?.(`Plant ${i + 1} of ${n} by size: ${p.name}, ${p.fuel}, ${Math.round(p.mw)} megawatts${basketIds.has(p.id) ? ', in the phase-out basket' : ''}. Enter adds or removes it from the basket.`);
     };
+    const current = stepRef.current >= 0 ? part.plants[stepRef.current] : hovered != null ? part.plants[hovered] : null;
     const keys = {
       ArrowLeft: () => sel.call(zoom.translateBy, pan, 0),
       ArrowRight: () => sel.call(zoom.translateBy, -pan, 0),
@@ -177,7 +204,12 @@ const PlantMap = forwardRef(function PlantMap(
       0: () => sel.call(zoom.transform, d3.zoomIdentity),
       n: () => step(1),
       p: () => step(-1),
-      Escape: () => setHover(null),
+      Enter: () => current && onClickPlant?.(current),
+      ' ': () => current && onClickPlant?.(current),
+      Escape: () => {
+        stepRef.current = -1;
+        setHover(null);
+      },
     };
     const fn = keys[e.key];
     if (!fn) return;
@@ -191,16 +223,20 @@ const PlantMap = forwardRef(function PlantMap(
 
   const a11y = interactive
     ? { role: 'application', 'aria-roledescription': 'map', 'aria-label': ariaLabel, tabIndex: 0 }
-    : { role: 'button', 'aria-label': ariaLabel, tabIndex: 0, onClick: onActivate };
+    : { role: 'button', 'aria-label': ariaLabel, tabIndex: 0 };
 
   return (
     <div
       ref={wrapRef}
       className={interactive ? 'plant-map is-interactive' : 'plant-map is-inset'}
       onPointerMove={onPointerMove}
+      onClick={onClick}
       onPointerLeave={() => setHover(null)}
       onKeyDown={onKeyDown}
-      onBlur={() => setHover(null)}
+      onBlur={() => {
+        stepRef.current = -1;
+        setHover(null);
+      }}
       {...a11y}
     >
       {paths && (
@@ -216,7 +252,10 @@ const PlantMap = forwardRef(function PlantMap(
         <button
           type="button"
           className="map-reset"
-          onClick={() => d3.select(wrapRef.current).call(zoomRef.current.transform, d3.zoomIdentity)}
+          onClick={(e) => {
+            e.stopPropagation(); // not a click on the map (would toggle a plant under the button)
+            d3.select(wrapRef.current).call(zoomRef.current.transform, d3.zoomIdentity);
+          }}
           onPointerDown={(e) => e.stopPropagation()} // don't start a pan
         >
           Reset view

@@ -9,8 +9,9 @@
  * given size means the same capacity in every country, which the comparison
  * views of the next milestone rely on, and the size legend never changes.
  *
- * MINIMUM RADIUS: plants below ~90 MW would be under 1.75 px and effectively
- * invisible; they are drawn at R_MIN instead. That slightly overstates the
+ * MINIMUM RADIUS: plants below ~180 MW would be under 2.5 px; they are drawn at
+ * R_MIN instead. 2.5 px (raised from 1.75 px in M1) is the smallest radius at
+ * which a HOLLOW ring (unknown age) is still distinguishable from a filled dot. That slightly overstates the
  * smallest plants, a trade-off we accept so they stay visible and hoverable.
  * The size legend states this.
  *
@@ -19,9 +20,10 @@
  */
 import { scaleSqrt } from 'd3';
 import { FUEL_BY_KEY } from '../../data/fuel.js';
+import { FUEL_PALETTE } from '../../design/tokens.js';
 
 export const R_MAX = 28;
-export const R_MIN = 1.75;
+export const R_MIN = 2.5;
 
 export function makeRadius(maxMw) {
   const scale = scaleSqrt().domain([0, maxMw]).range([0, R_MAX]);
@@ -32,4 +34,4 @@ export function makeRadius(maxMw) {
   return radius;
 }
 
-export const fuelColor = (groupKey) => FUEL_BY_KEY.get(groupKey)?.color ?? '#9A9A9A';
+export const fuelColor = (groupKey) => FUEL_BY_KEY.get(groupKey)?.color ?? FUEL_PALETTE.unclassified;

@@ -11,6 +11,7 @@ import { SelectionProvider } from './state/selection.jsx';
 import CountrySearch from './components/CountrySearch/CountrySearch.jsx';
 import Globe from './components/Globe/Globe.jsx';
 import CountryView from './components/CountryView/CountryView.jsx';
+import ComparisonBar from './components/ComparisonBar/ComparisonBar.jsx';
 
 export default function App() {
   const { status, data, error } = useDataState();
@@ -41,13 +42,15 @@ export default function App() {
             </p>
           </div>
           <CountrySearch />
+          <ComparisonBar />
         </header>
         <main className="app-main">
           <Globe />
           <CountryView />
         </main>
         <footer className="app-footer">
-          Data: <a href={data.meta.url}>{data.meta.publisher}, {data.meta.dataset} v{data.meta.version}</a> ({data.meta.license}) ·
+          Data: <a href={data.meta.url}>{data.meta.publisher}, {data.meta.dataset} v{data.meta.version}</a> ({data.meta.license}) ·{' '}
+          <a href={data.meta.owid.url}>{data.meta.owid.publisher}, {data.meta.owid.dataset}</a> ({data.meta.owid.license}) ·
           Boundaries: Natural Earth via world-atlas (public domain). Boundaries are shown for reference and imply no position on disputed territories.
         </footer>
       </div>

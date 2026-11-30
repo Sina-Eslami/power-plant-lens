@@ -1,17 +1,24 @@
 /**
- * Globe view: overview of all countries + selection of the main country.
+ * Globe view: world overview (T1, T3) + selection of the main country and the
+ * comparison set (T4).
  *
- * React only provides the container, legend, tooltip and keyboard handling;
- * all drawing and pointer interaction is done by D3 in globeRenderer.js.
+ * ENCODING: fill = fossil share of electricity (OWID
+ * fossil_fuels_electricity_share_pct) in 5 classes of a single-hue sequential
+ * ramp. The year defaults to the reference year 2017 (the year of the plant-
+ * level data) and can be changed with the slider, 2000 onward.
+ *
+ * React only provides the container, legend, tooltip, year control and keyboard
+ * handling; drawing and pointer interaction are done by D3 in globeRenderer.js.
  * Reads:  selection.main / hovered / comparison
- * Writes: selectMain (click / Enter), setHovered (hover)
+ * Writes: selectMain (click / Enter), toggleComparison (shift-click / Shift+Enter),
+ *         setHovered (hover)
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../../state/data.jsx';
 import { useSelection } from '../../state/selection.jsx';
 import { useSize } from '../../hooks/useSize.js';
 import { useReducedMotion } from '../../hooks/useReducedMotion.js';
-import { readTokens } from '../../design/tokens.js';
+import { readTokens, SEQ_RAMP } from '../../design/tokens.js';
 import { formatInt, formatMw } from '../../lib/format.js';
 import Tooltip, { TooltipRow } from '../Tooltip/Tooltip.jsx';
 import { createGlobe } from './globeRenderer.js';
@@ -19,13 +26,18 @@ import './Globe.css';
 
 const TOKEN_NAMES = {
   ocean: 'color-ocean', oceanShade: 'color-ocean-shade', graticule: 'color-graticule',
-  land: 'color-land', landHover: 'color-land-hover', landNoData: 'color-land-nodata',
-  hatch: 'color-hatch', borderLand: 'color-border-land', accent: 'color-accent',
-  accentStrong: 'color-accent-strong', ink: 'color-ink', ruleStrong: 'color-rule-strong',
+  landNoData: 'color-land-nodata', hatch: 'color-hatch', borderLand: 'color-border-land',
+  accent: 'color-accent', accentStrong: 'color-accent-strong', ink: 'color-ink',
+  ruleStrong: 'color-rule-strong', halo: 'color-halo',
 };
 
+/** 5 equal classes of 20 percentage points: round numbers an official can quote. */
+const CLASS_WIDTH = 20;
+const classOfShare = (v) => (v == null ? -1 : Math.min(SEQ_RAMP.length - 1, Math.floor(Math.max(0, v) / CLASS_WIDTH)));
+const classLabel = (i) => `${i * CLASS_WIDTH}–${(i + 1) * CLASS_WIDTH}%`;
+
 export default function Globe() {
-  const { globeFeatures, borders, countryById } = useData();
+  const { globeFeatures, borders, countryById, fossilShare, meta } = useData();
   const { state, actions } = useSelection();
   const reducedMotion = useReducedMotion();
   const wrapRef = useRef(null);
@@ -34,6 +46,24 @@ export default function Globe() {
   const { width, height } = useSize(wrapRef);
   const [tip, setTip] = useState(null); // { id, x, y }
   const [announce, setAnnounce] = useState('');
+  const [year, setYear] = useState(meta.referenceYear);
+
+  const yearIndex = fossilShare.years.indexOf(year);
+  const shareOf = (id) => fossilShare.values[id]?.[yearIndex] ?? null;
+  const shareRef = useRef(shareOf);
+  shareRef.current = shareOf;
+
+  function toggleCompare(id) {
+    const c = countryById.get(id);
+    if (!c) return;
+    if (id === state.main) {
+      setAnnounce(`${c.name} is the country being advised, so it cannot also be a comparison country.`);
+      return;
+    }
+    const removing = state.comparison.includes(id);
+    actions.toggleComparison(id);
+    setAnnounce(`${c.name} ${removing ? 'removed from' : 'added to'} the comparison set.`);
+  }
 
   // Latest callbacks for the renderer without recreating it.
   const cb = useRef({});
@@ -42,10 +72,9 @@ export default function Globe() {
       actions.setHovered(id);
       setTip(id ? { id, x, y } : null);
     },
-    onSelect(id) {
-      // Shift-click is reserved for adding comparison countries (next milestone):
-      // the state already supports it via actions.toggleComparison(id).
-      actions.selectMain(id);
+    onSelect(id, { shiftKey } = {}) {
+      if (shiftKey) toggleCompare(id);
+      else actions.selectMain(id);
     },
     onInteractStart() {
       setTip(null);
@@ -56,10 +85,11 @@ export default function Globe() {
   useEffect(() => {
     const tokens = readTokens(Object.values(TOKEN_NAMES));
     const colors = Object.fromEntries(Object.entries(TOKEN_NAMES).map(([key, name]) => [key, tokens[name]]));
+    colors.ramp = SEQ_RAMP;
     const globe = createGlobe(canvasRef.current, {
       features: globeFeatures,
       borders,
-      hasData: (id) => (countryById.get(id)?.plants ?? 0) > 0,
+      classOf: (id) => classOfShare(shareRef.current(id)),
       colors,
       callbacks: {
         onHover: (...a) => cb.current.onHover(...a),
@@ -69,9 +99,10 @@ export default function Globe() {
     });
     globeRef.current = globe;
     return () => globe.destroy();
-  }, [globeFeatures, borders, countryById]);
+  }, [globeFeatures, borders]);
 
   useEffect(() => globeRef.current?.resize(width, height), [width, height]);
+  useEffect(() => globeRef.current?.setClasses((id) => classOfShare(shareRef.current(id))), [yearIndex]);
 
   useEffect(() => {
     globeRef.current?.setHighlight({ main: state.main, hovered: state.hovered, comparison: state.comparison });
@@ -101,18 +132,21 @@ export default function Globe() {
       '-': () => g.zoomBy(1 / 1.4),
       Enter: () => {
         const id = g.featureAtCenter();
-        if (id) actions.selectMain(id);
+        if (!id) return;
+        if (e.shiftKey) toggleCompare(id);
+        else actions.selectMain(id);
       },
     };
     if (!keys[e.key]) return;
     e.preventDefault();
     keys[e.key]();
+    if (e.key === 'Enter' && e.shiftKey) return; // keep the compare announcement
     // Keyboard users get the same details as hover, for the country at the centre.
     const id = g.featureAtCenter();
     actions.setHovered(id);
     const [x, y] = g.centerScreenPoint();
     setTip(id ? { id, x, y } : null);
-    setAnnounce(id ? describe(countryById.get(id)) : 'Ocean');
+    setAnnounce(id ? describe(countryById.get(id), shareOf(id), year) : 'Ocean');
   }
 
   const hovered = tip && countryById.get(tip.id);
@@ -120,17 +154,17 @@ export default function Globe() {
 
   const label = useMemo(
     () =>
-      `Globe of ${globeFeatures.length} countries and territories. ${mainName ? `Selected: ${mainName}. ` : ''}` +
-      'Drag to rotate, scroll to zoom, click a country to select it. ' +
-      'Keyboard: arrow keys rotate, plus and minus zoom, Enter selects the country at the centre.',
-    [globeFeatures.length, mainName],
+      `Globe of ${globeFeatures.length} countries, shaded by fossil share of electricity in ${year}. ${mainName ? `Advising: ${mainName}. ` : ''}` +
+      'Drag to rotate, scroll to zoom, click a country to advise it, shift-click to add it to the comparison. ' +
+      'Keyboard: arrow keys rotate, plus and minus zoom, Enter selects the country at the centre, Shift+Enter adds it to the comparison.',
+    [globeFeatures.length, mainName, year],
   );
 
   return (
     <section className="panel globe-panel" aria-labelledby="globe-title">
       <header className="panel-header">
         <h2 id="globe-title" className="panel-title">World overview</h2>
-        <p className="panel-hint">Drag to rotate · scroll to zoom · click to select</p>
+        <p className="panel-hint">Click: advise · Shift-click: compare · drag, scroll</p>
       </header>
       <div className="globe-wrap" ref={wrapRef}>
         <canvas
@@ -146,31 +180,80 @@ export default function Globe() {
           }}
         />
       </div>
-      <ul className="globe-legend" aria-label="Globe legend">
-        <li><span className="legend-swatch is-selected" aria-hidden="true" />Selected country</li>
-        <li><span className="legend-swatch is-data" aria-hidden="true" />Plants in database</li>
-        <li><span className="legend-swatch is-nodata" aria-hidden="true" />No data</li>
-      </ul>
+
+      <div className="globe-legend" role="group" aria-labelledby="globe-legend-title">
+        <div className="globe-legend-head">
+          <span id="globe-legend-title" className="legend-title">
+            Fossil share of electricity <span className="legend-channel">lightness</span>
+          </span>
+          <label className="year-control">
+            <span className="year-value">{year}</span>
+            <input
+              type="range"
+              min={meta.owid.firstYear}
+              max={meta.owid.lastYear}
+              step={1}
+              value={year}
+              onChange={(e) => setYear(+e.target.value)}
+              aria-label={`Year of the fossil share shown on the globe (${meta.owid.firstYear} to ${meta.owid.lastYear})`}
+            />
+            {year !== meta.referenceYear && (
+              <button type="button" className="link-button" onClick={() => setYear(meta.referenceYear)}>
+                back to {meta.referenceYear}
+              </button>
+            )}
+          </label>
+        </div>
+        <ul className="ramp" aria-label="Colour classes">
+          {SEQ_RAMP.map((c, i) => (
+            <li key={c}>
+              <span className="ramp-swatch" style={{ background: c }} aria-hidden="true" />
+              {classLabel(i)}
+            </li>
+          ))}
+          <li>
+            <span className="ramp-swatch is-nodata" aria-hidden="true" />
+            No data
+          </li>
+        </ul>
+        <ul className="outline-legend" aria-label="Outlines">
+          <li><span className="outline-swatch is-main" aria-hidden="true" />Country being advised</li>
+          <li><span className="outline-swatch is-compare" aria-hidden="true" />Comparison</li>
+        </ul>
+        <p className="legend-note">Source: Our World in Data, from Ember and the Energy Institute.</p>
+      </div>
+
       <p className="sr-only" aria-live="polite">{announce}</p>
       {hovered && (
         <Tooltip x={tip.x} y={tip.y}>
           <div className="tooltip-title">{hovered.name}</div>
+          <TooltipRow label={`Fossil share ${year}`} muted={shareOf(hovered.iso3) == null}>
+            {shareOf(hovered.iso3) == null ? 'no data' : `${Math.round(shareOf(hovered.iso3))}% of electricity`}
+          </TooltipRow>
           {hovered.plants > 0 ? (
             <>
               <TooltipRow label="Power plants">{formatInt(hovered.plants)}</TooltipRow>
               <TooltipRow label="Total capacity">{formatMw(hovered.mw)}</TooltipRow>
-              {hovered.iso3 !== state.main && <div className="tooltip-note">Click to select</div>}
             </>
           ) : (
-            <TooltipRow label="Power plants" muted>no data</TooltipRow>
+            <TooltipRow label="Power plants" muted>none in database</TooltipRow>
           )}
+          <div className="tooltip-note">
+            {hovered.iso3 === state.main
+              ? 'Country being advised'
+              : state.comparison.includes(hovered.iso3)
+                ? 'In comparison · shift-click to remove'
+                : 'Click to advise · shift-click to compare'}
+          </div>
         </Tooltip>
       )}
     </section>
   );
 }
 
-function describe(c) {
+function describe(c, share, year) {
   if (!c) return '';
-  return c.plants > 0 ? `${c.name}: ${formatInt(c.plants)} plants, ${formatMw(c.mw)}. Press Enter to select.` : `${c.name}: no data.`;
+  const s = share == null ? `no fossil-share data for ${year}` : `${Math.round(share)}% fossil electricity in ${year}`;
+  const p = c.plants > 0 ? `${formatInt(c.plants)} plants, ${formatMw(c.mw)}` : 'no plants in the database';
+  return `${c.name}: ${s}; ${p}. Enter to advise, Shift+Enter to compare.`;
 }

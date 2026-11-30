@@ -8,15 +8,16 @@
  * WHY GROUP AT ALL?
  * The WRI Global Power Plant Database v1.3.0 has 15 distinct `primary_fuel`
  * values. Categorical colour stops being reliably distinguishable beyond
- * roughly 8–9 hues, so rare fuels (Petcoke: 12 plants, Wave and Tidal: 10,
- * Cogeneration: 41, …) are merged into semantically related groups. The raw
+ * roughly 8 hues, so rare fuels (Petcoke: 12 plants, Wave and Tidal: 10, …)
+ * are merged into semantically related groups: 8 fuel groups in total. The raw
  * value is kept per plant and shown in the tooltip, so no information is lost.
  *
  * WHY THESE COLOURS?
  * Okabe & Ito (2008), "Color Universal Design": eight colours that stay
  * distinguishable under the common forms of colour-vision deficiency.
- * A ninth, neutral grey is used for the residual "Other" group, so it
- * visually recedes. Assignment follows a semantic logic so the advisor's core
+ * The 219 plants (0.6%) with no real fuel (Storage, Cogeneration, Other) are
+ * "Unclassified" in neutral grey, which is not a hue and so recedes. The colours
+ * themselves are defined once in src/design/tokens.js. Assignment follows a semantic logic so the advisor's core
  * question ("where is the fossil capacity?") reads pre-attentively:
  *   - fossil fuels: black (coal) and the warm vermillion/orange pair (oil, gas)
  *   - nuclear: reddish purple, a hue of its own (neither fossil nor renewable)
@@ -32,20 +33,31 @@
  * `raw` arrays below; nothing else needs to change.
  */
 
-/** @typedef {{ key: string, label: string, color: string, raw: string[], kind: 'fossil'|'nuclear'|'renewable'|'other' }} FuelGroup */
+import { FUEL_PALETTE } from '../design/tokens.js';
 
-/** Ordered fossil → nuclear → renewable → other; legends use this order. */
+/** @typedef {{ key: string, label: string, color: string, raw: string[], kind: 'fossil'|'nuclear'|'renewable'|'unclassified' }} FuelGroup */
+
+/**
+ * Ordered fossil → nuclear → renewable → unclassified; every legend and chart
+ * uses this order. The 8 fuel groups match the 8 electricity-mix categories of
+ * the OWID data (coal, oil, gas, nuclear, hydro, wind, solar, other renewables),
+ * so plant-level and national views share categories AND colours.
+ */
 export const FUEL_GROUPS = /** @type {FuelGroup[]} */ ([
-  { key: 'coal',    label: 'Coal',             color: '#000000', raw: ['Coal', 'Petcoke'],                        kind: 'fossil' },
-  { key: 'oil',     label: 'Oil',              color: '#D55E00', raw: ['Oil'],                                    kind: 'fossil' },
-  { key: 'gas',     label: 'Gas',              color: '#E69F00', raw: ['Gas'],                                    kind: 'fossil' },
-  { key: 'nuclear', label: 'Nuclear',          color: '#CC79A7', raw: ['Nuclear'],                                kind: 'nuclear' },
-  { key: 'hydro',   label: 'Hydro',            color: '#0072B2', raw: ['Hydro'],                                  kind: 'renewable' },
-  { key: 'wind',    label: 'Wind',             color: '#56B4E9', raw: ['Wind'],                                   kind: 'renewable' },
-  { key: 'solar',   label: 'Solar',            color: '#F0E442', raw: ['Solar'],                                  kind: 'renewable' },
-  { key: 'otherRe', label: 'Other renewables', color: '#009E73', raw: ['Biomass', 'Geothermal', 'Wave and Tidal', 'Waste'], kind: 'renewable' },
-  { key: 'other',   label: 'Other / storage',  color: '#9A9A9A', raw: ['Storage', 'Cogeneration', 'Other'],       kind: 'other' },
-]);
+  { key: 'coal',    label: 'Coal',             raw: ['Coal', 'Petcoke'],                                 kind: 'fossil' },
+  { key: 'oil',     label: 'Oil',              raw: ['Oil'],                                             kind: 'fossil' },
+  { key: 'gas',     label: 'Gas',              raw: ['Gas'],                                             kind: 'fossil' },
+  { key: 'nuclear', label: 'Nuclear',          raw: ['Nuclear'],                                         kind: 'nuclear' },
+  { key: 'hydro',   label: 'Hydro',            raw: ['Hydro'],                                           kind: 'renewable' },
+  { key: 'wind',    label: 'Wind',             raw: ['Wind'],                                            kind: 'renewable' },
+  { key: 'solar',   label: 'Solar',            raw: ['Solar'],                                           kind: 'renewable' },
+  { key: 'otherRe', label: 'Other renewables', raw: ['Biomass', 'Geothermal', 'Wave and Tidal', 'Waste'], kind: 'renewable' },
+  // Not a fuel: storage is not a source, cogeneration is a technology (fuel unknown), "Other" is unspecified.
+  { key: 'unclassified', label: 'Unclassified', raw: ['Storage', 'Cogeneration', 'Other'],              kind: 'unclassified' },
+].map((g) => ({ ...g, color: FUEL_PALETTE[g.key] })));
+
+export const FOSSIL_KEYS = FUEL_GROUPS.filter((g) => g.kind === 'fossil').map((g) => g.key);
+export const RENEWABLE_KEYS = FUEL_GROUPS.filter((g) => g.kind === 'renewable').map((g) => g.key);
 
 const RAW_TO_GROUP = new Map(FUEL_GROUPS.flatMap((g) => g.raw.map((r) => [r, g.key])));
 
@@ -53,11 +65,11 @@ export const FUEL_BY_KEY = new Map(FUEL_GROUPS.map((g) => [g.key, g]));
 
 /**
  * Map a raw `primary_fuel` value to a group key.
- * Unknown values fall into "other" (the build script reports them, so a new
+ * Unknown values fall into "unclassified" (the build script reports them, so a new
  * dataset version can't silently mis-group plants).
  */
 export function fuelGroupOf(rawFuel) {
-  return RAW_TO_GROUP.get(rawFuel) ?? 'other';
+  return RAW_TO_GROUP.get(rawFuel) ?? 'unclassified';
 }
 
 export function isKnownFuel(rawFuel) {

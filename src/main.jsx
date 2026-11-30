@@ -9,6 +9,9 @@ import './design/tokens.css';
 import './app.css';
 import App from './App.jsx';
 import { DataProvider } from './state/data.jsx';
+import { applyDataTokens } from './design/tokens.js';
+
+applyDataTokens(); // fuel palette + sequential ramp → CSS custom properties
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

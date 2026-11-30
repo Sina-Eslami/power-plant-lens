@@ -5,29 +5,35 @@
  * from and writes to this store only; views never talk to each other directly.
  * That is what makes the views "linked": select anywhere, everything updates.
  *
- *   main        ISO3 of the country being advised (or null)
- *   comparison  ISO3 codes of comparison countries, kept SEPARATE from `main`.
- *               Ready for the comparison milestone; no view writes to it yet.
- *               (Planned trigger: shift-click on the globe, see Globe.jsx.)
- *   hovered     ISO3 currently hovered or keyboard-highlighted in ANY view,
- *               so e.g. moving through search results highlights the globe.
+ *   main          ISO3 of the country being advised (or null)
+ *   comparison    ISO3 codes of comparison countries, kept SEPARATE from `main`
+ *                 (written by shift-click on the globe and "+ compare" in search)
+ *   hovered       ISO3 currently hovered or keyboard-highlighted in ANY view,
+ *                 so e.g. moving through search results highlights the globe
+ *   hoveredPlant  gppd_idnr of the plant under the pointer in ANY plant view
+ *   brushed       null, or the gppd_idnr list selected by a brush (plant views
+ *                 dim everything else). Cleared when the main country changes.
+ *   basket        the phase-out basket: [{ id, iso3 }] in the order added.
+ *                 Kept across country changes: it is the advisor's work.
+ *   hiddenFuels   fuel-group keys hidden by the legend / layer toggles; one
+ *                 filter for every plant view, so they always agree.
  *
- * URL hash sync: `main` (and `comparison`, once used) are mirrored in the hash,
- * e.g. #NLD or #NLD;compare=DEU,BEL, so a view can be shared or reloaded.
- * `hovered` is transient and never written to the URL.
+ * URL hash sync: `main` and `comparison` are mirrored in the hash, e.g. #NLD or
+ * #NLD;compare=DEU,BEL, so a view can be shared or reloaded. The rest is
+ * session state and never written to the URL.
  */
 import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
 
 const SelectionContext = createContext(null);
 
-const initialState = { main: null, comparison: [], hovered: null };
+const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [] };
 
 function reducer(state, action) {
   switch (action.type) {
     case 'selectMain':
       if (state.main === action.iso3) return state;
       // A country cannot be both the advised country and its own comparison.
-      return { ...state, main: action.iso3, comparison: state.comparison.filter((c) => c !== action.iso3) };
+      return { ...state, main: action.iso3, comparison: state.comparison.filter((c) => c !== action.iso3), hoveredPlant: null, brushed: null };
     case 'toggleComparison': {
       if (action.iso3 === state.main) return state;
       const has = state.comparison.includes(action.iso3);
@@ -37,8 +43,28 @@ function reducer(state, action) {
       return { ...state, comparison: [] };
     case 'setHovered':
       return state.hovered === action.iso3 ? state : { ...state, hovered: action.iso3 };
-    case 'fromHash':
-      return { ...state, main: action.main, comparison: action.comparison };
+    case 'fromHash': {
+      const changed = action.main !== state.main;
+      return { ...state, main: action.main, comparison: action.comparison, ...(changed ? { hoveredPlant: null, brushed: null } : {}) };
+    }
+    case 'setHoveredPlant':
+      return state.hoveredPlant === action.id ? state : { ...state, hoveredPlant: action.id };
+    case 'setBrushed':
+      return { ...state, brushed: action.ids && action.ids.length ? action.ids : action.ids ? [] : null };
+    case 'toggleBasket': {
+      const has = state.basket.some((b) => b.id === action.id);
+      return { ...state, basket: has ? state.basket.filter((b) => b.id !== action.id) : [...state.basket, { id: action.id, iso3: action.iso3 }] };
+    }
+    case 'removeFromBasket':
+      return { ...state, basket: state.basket.filter((b) => b.id !== action.id) };
+    case 'clearBasket':
+      return { ...state, basket: state.basket.filter((b) => action.iso3 && b.iso3 !== action.iso3) };
+    case 'setHiddenFuels':
+      return { ...state, hiddenFuels: action.keys };
+    case 'toggleFuel': {
+      const hidden = state.hiddenFuels.includes(action.key);
+      return { ...state, hiddenFuels: hidden ? state.hiddenFuels.filter((k) => k !== action.key) : [...state.hiddenFuels, action.key] };
+    }
     default:
       throw new Error(`Unknown action ${action.type}`);
   }
@@ -93,6 +119,15 @@ export function SelectionProvider({ children, isValid = () => true }) {
       toggleComparison: (iso3) => dispatch({ type: 'toggleComparison', iso3 }),
       clearComparison: () => dispatch({ type: 'clearComparison' }),
       setHovered: (iso3) => dispatch({ type: 'setHovered', iso3 }),
+      setHoveredPlant: (id) => dispatch({ type: 'setHoveredPlant', id }),
+      /** ids: array of plant ids, [] for "brush matched nothing", null to clear. */
+      setBrushed: (ids) => dispatch({ type: 'setBrushed', ids }),
+      toggleBasket: (id, iso3) => dispatch({ type: 'toggleBasket', id, iso3 }),
+      removeFromBasket: (id) => dispatch({ type: 'removeFromBasket', id }),
+      /** Without iso3: empty the whole basket; with iso3: only that country's plants. */
+      clearBasket: (iso3) => dispatch({ type: 'clearBasket', iso3 }),
+      setHiddenFuels: (keys) => dispatch({ type: 'setHiddenFuels', keys }),
+      toggleFuel: (key) => dispatch({ type: 'toggleFuel', key }),
     }),
     [],
   );

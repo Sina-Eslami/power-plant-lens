@@ -1,7 +1,7 @@
 .globe-wrap {
   position: relative;
   /* Square, as large as the panel allows, but never taller than the viewport. */
-  width: min(100%, 640px, max(68vh, 280px));
+  width: min(100%, 600px, max(60vh, 280px));
   aspect-ratio: 1 / 1;
   margin-inline: auto;
 }
@@ -17,25 +17,50 @@
   border-radius: var(--radius-md);
 }
 
-.globe-legend {
+.globe-legend { margin-top: var(--space-3); font-size: var(--text-xs); color: var(--color-ink-muted); }
+.globe-legend-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-2) var(--space-4);
-  margin: var(--space-3) 0 0;
+  margin-bottom: var(--space-2);
+}
+.globe-legend .legend-title { margin: 0; }
+.year-control { display: flex; align-items: center; gap: var(--space-2); }
+.year-value {
+  min-width: 4ch;
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+}
+.year-control input[type='range'] { width: 140px; accent-color: var(--color-accent); }
+
+.ramp, .outline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--text-xs);
-  color: var(--color-ink-muted);
 }
-.globe-legend li { display: flex; align-items: center; gap: 6px; }
-.legend-swatch {
-  width: 14px;
-  height: 10px;
+.outline-legend { margin-top: var(--space-2); }
+.ramp li, .outline-legend li { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.ramp-swatch {
+  width: 18px;
+  height: 12px;
   border-radius: 2px;
-  box-shadow: inset 0 0 0 1px var(--color-rule-strong);
+  box-shadow: inset 0 0 0 1px rgba(28, 30, 34, 0.12);
 }
-.legend-swatch.is-selected { background: var(--color-accent); box-shadow: none; }
-.legend-swatch.is-data { background: var(--color-land); }
-.legend-swatch.is-nodata {
+.ramp-swatch.is-nodata {
   background: repeating-linear-gradient(-45deg, var(--color-hatch) 0 1px, var(--color-land-nodata) 1px 4px);
 }
+.outline-swatch {
+  width: 18px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--seq-2);
+}
+.outline-swatch.is-main { box-shadow: 0 0 0 2.5px var(--color-accent); }
+.outline-swatch.is-compare { outline: 1.75px dashed var(--color-accent); outline-offset: 0; }
+.globe-legend .legend-note { margin-top: var(--space-2); }

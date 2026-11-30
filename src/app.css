@@ -26,6 +26,7 @@ h1, h2, h3 { text-wrap: balance; }
 }
 .app-title { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); letter-spacing: -0.01em; }
 .app-subtitle { margin: 0; font-size: var(--text-sm); color: var(--color-ink-muted); }
+.app-header > .compare-bar { flex-basis: 100%; }
 
 /* Desktop: globe and country view side by side; narrow screens: stacked. */
 .app-main {

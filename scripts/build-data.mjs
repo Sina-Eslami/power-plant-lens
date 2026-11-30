@@ -7,6 +7,7 @@
  *
  * Inputs
  *   data/globalpowerplantdatabasev130/global_power_plant_database.csv  (WRI GPPD v1.3.0)
+ *   data/owid_energy.csv                                                (Our World in Data energy data)
  *   node_modules/world-atlas/countries-50m.json                         (Natural Earth via world-atlas)
  *
  * Outputs (public/data/)
@@ -14,6 +15,8 @@
  *   countries.json      one summary per country (plant count, MW, MW per fuel group, …)
  *   plants/<ISO3>.json  one record per plant, only the fields the UI needs;
  *                       loaded on demand so the globe never downloads all ~35k plants
+ *   owid-fossil-share.json  fossil share of electricity per country per year (globe choropleth)
+ *   owid/<ISO3>.json    the OWID columns the tasks need, per country, 2000 onward (loaded on demand)
  *   meta.json           dataset-level facts used by legends and coverage notes
  *   match-report.json   every country that did not match cleanly between the two sources
  *
@@ -26,16 +29,20 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { csvParse } from 'd3-dsv';
-import { geoArea, geoCentroid, geoContains } from 'd3';
+import { geoArea, geoCentroid, geoContains, range as d3range } from 'd3';
 import { feature as topoFeature } from 'topojson-client';
 import { topology } from 'topojson-server';
-import { FUEL_GROUPS, fuelGroupOf, isKnownFuel } from '../src/data/fuel.js';
+import { FUEL_GROUPS, FOSSIL_KEYS, fuelGroupOf, isKnownFuel } from '../src/data/fuel.js';
+import { REFERENCE_YEAR, generation2017 } from '../src/data/derive.js';
 
 const require = createRequire(import.meta.url);
 const isoCountries = require('i18n-iso-countries');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CSV_PATH = path.join(ROOT, 'data/globalpowerplantdatabasev130/global_power_plant_database.csv');
+const OWID_PATH = path.join(ROOT, 'data/owid_energy.csv');
+/** OWID trends are shown from 2000 onward (README T5: ~96% complete from then). */
+const OWID_FIRST_YEAR = 2000;
 const ATLAS_PATH = require.resolve('world-atlas/countries-50m.json');
 const OUT_DIR = path.join(ROOT, 'public/data');
 
@@ -60,6 +67,7 @@ const round = (x, digits) => {
   const f = 10 ** digits;
   return Math.round(x * f) / f;
 };
+const num = (v, digits) => (v == null || v.trim() === '' ? null : round(+v, digits));
 const polygonsOf = (geom) =>
   !geom ? [] : geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
 
@@ -95,8 +103,15 @@ for (const r of rows) {
     group: fuelGroupOf(r.primary_fuel),
     year,
     owner: r.owner.trim() || null,
+    // 2017 generation (GWh), reported and estimated stored SEPARATELY (Rule 4);
+    // provenance is resolved in src/data/derive.js, never merged here.
+    genR: num(r[`generation_gwh_${REFERENCE_YEAR}`], 1),
+    genE: num(r[`estimated_generation_gwh_${REFERENCE_YEAR}`], 1),
   };
   if (yearWeighted) plant.yearWeighted = true;
+  // Secondary fuels: shows whether a plant could switch fuel (T2, T4).
+  const alt = [r.other_fuel1, r.other_fuel2, r.other_fuel3].map((f) => f.trim()).filter(Boolean);
+  if (alt.length) plant.alt = alt;
 
   if (!byCountry.has(r.country)) byCountry.set(r.country, { name: r.country_long, plants: [] });
   byCountry.get(r.country).plants.push(plant);
@@ -205,6 +220,78 @@ for (const [iso3, c] of byCountry) {
 const onGlobe = new Set(features.map((f) => f.id));
 
 // ---------------------------------------------------------------------------
+// 3b. OWID energy data (country level)
+//   Rule 1: join on ISO3 (WRI `country` = OWID `iso_code`).
+//   Rule 2: keep only rows with a valid 3-letter iso_code. This drops every
+//           aggregate ("World", "Europe", "High-income countries", …), which
+//           have an empty code, and also Kosovo, which OWID lists WITHOUT a
+//           code; KOS is therefore the one WRI country with no OWID match and
+//           is reported in meta.json / match-report.json.
+// Only the columns the task analysis names are kept, from 2000 onward.
+// ---------------------------------------------------------------------------
+const OWID_COLUMNS = {
+  fossilShare: 'fossil_fuels_electricity_share_pct',
+  coalShare: 'coal_electricity_share_pct',
+  oilShare: 'oil_electricity_share_pct',
+  gasShare: 'gas_electricity_share_pct',
+  nuclearShare: 'nuclear_electricity_share_pct',
+  hydroShare: 'hydro_electricity_share_pct',
+  windShare: 'wind_electricity_share_pct',
+  solarShare: 'solar_electricity_share_pct',
+  otherReShare: 'other_renewables_including_bioenergy_electricity_share_pct',
+  renewablesShare: 'renewables_electricity_share_pct',
+  carbonIntensity: 'electricity_carbon_intensity_gco2eq_per_kwh',
+  demandTwh: 'electricity_demand_twh',
+  demandPerCapitaKwh: 'electricity_demand_per_capita_kwh',
+  generationTwh: 'electricity_generation_twh',
+  emissionsMt: 'electricity_emissions_mtco2eq',
+  netImportsTwh: 'electricity_net_imports_twh',
+  netImportsShareOfDemand: 'electricity_net_imports_share_of_demand_pct',
+  lowCarbonTwh: 'low_carbon_electricity_twh',
+  renewablesTwh: 'renewables_electricity_twh',
+  coalTwh: 'coal_electricity_twh',
+  oilTwh: 'oil_electricity_twh',
+  gasTwh: 'gas_electricity_twh',
+  nuclearTwh: 'nuclear_electricity_twh',
+  hydroTwh: 'hydro_electricity_twh',
+  windTwh: 'wind_electricity_twh',
+  solarTwh: 'solar_electricity_twh',
+  otherReTwh: 'other_renewables_including_bioenergy_electricity_twh',
+  fossilEnergyChangePct: 'fossil_fuels_energy_annual_change_pct',
+  renewablesEnergyChangePct: 'renewables_energy_annual_change_pct',
+  gdp: 'gdp',
+  population: 'population',
+};
+const owidRows = csvParse(fs.readFileSync(OWID_PATH, 'utf8'));
+const owidAggregatesDropped = new Set();
+/** @type {Map<string, {name: string, rows: Map<number, any>}>} */
+const owidByIso = new Map();
+for (const r of owidRows) {
+  if (!/^[A-Z]{3}$/.test(r.iso_code)) {
+    owidAggregatesDropped.add(r.country);
+    continue;
+  }
+  const year = +r.year;
+  if (year < OWID_FIRST_YEAR) continue;
+  if (!owidByIso.has(r.iso_code)) owidByIso.set(r.iso_code, { name: r.country, rows: new Map() });
+  owidByIso.get(r.iso_code).rows.set(year, r);
+}
+const owidLastYearAny = Math.max(...[...owidByIso.values()].flatMap((c) => [...c.rows.keys()]));
+const OWID_YEARS = d3range(OWID_FIRST_YEAR, owidLastYearAny + 1);
+// Last year in which most countries have a fossil share (the newest year is partial).
+const fossilCount = (y) => [...owidByIso.values()].filter((c) => (c.rows.get(y)?.fossil_fuels_electricity_share_pct ?? '') !== '').length;
+const maxFossilCount = Math.max(...OWID_YEARS.map(fossilCount));
+const owidLastYear = Math.max(...OWID_YEARS.filter((y) => fossilCount(y) >= 0.9 * maxFossilCount));
+report.owid = {
+  source: path.relative(ROOT, OWID_PATH),
+  countriesWithValidIso: owidByIso.size,
+  rowsWithoutValidIsoDropped: owidAggregatesDropped.size,
+  wriCountriesWithoutOwid: [...byCountry.keys()].filter((k) => !owidByIso.has(k)).map((iso3) => ({ iso3, name: byCountry.get(iso3).name })),
+  years: [OWID_FIRST_YEAR, owidLastYear],
+  latestYearInFileButPartial: owidLastYearAny > owidLastYear ? owidLastYearAny : null,
+};
+
+// ---------------------------------------------------------------------------
 // 4. Country summaries
 // ---------------------------------------------------------------------------
 /** Centre used by the globe's "rotate to country" animation: the centroid of
@@ -232,13 +319,21 @@ for (const [iso3, c] of byCountry) {
   let mw = 0;
   let yearKnown = 0;
   let ownerKnown = 0;
+  let mwYearUnknown = 0;
+  const gen = { reported: 0, estimated: 0, missing: 0 }; // 2017 GWh by provenance, + count of plants without any value
   for (const p of c.plants) {
     groups[p.group].plants++;
     groups[p.group].mw += p.mw;
     mw += p.mw;
     if (p.year !== null) yearKnown++;
+    else mwYearUnknown += p.mw;
     if (p.owner) ownerKnown++;
+    const g = generation2017(p);
+    if (g.source) gen[g.source] += g.gwh;
+    else gen.missing++;
   }
+  gen.reported = round(gen.reported, 1);
+  gen.estimated = round(gen.estimated, 1);
   for (const g of Object.values(groups)) g.mw = round(g.mw, 1);
   countries.push({
     iso3,
@@ -247,8 +342,12 @@ for (const [iso3, c] of byCountry) {
     plants: c.plants.length,
     mw: round(mw, 1),
     groups,
+    fossilMw: round(FOSSIL_KEYS.reduce((sum, k) => sum + groups[k].mw, 0), 1),
     yearKnown,
+    mwYearUnknown: round(mwYearUnknown, 1),
     ownerKnown,
+    gen2017: gen,
+    hasOwid: owidByIso.has(iso3),
     hasGeometry: featureById.has(iso3),
     onGlobe: onGlobe.has(iso3), // false → only reachable via search
     center: centerOf(featureById.get(iso3), c.plants),
@@ -258,7 +357,7 @@ for (const [iso3, c] of byCountry) {
 for (const f of features) {
   if (byCountry.has(f.id)) continue;
   report.geometryWithoutPlants.push({ id: f.id, name: f.properties.name });
-  countries.push({ iso3: f.id, name: f.properties.name, sourceName: null, plants: 0, mw: 0, groups: null, yearKnown: 0, ownerKnown: 0, hasGeometry: true, onGlobe: true, center: centerOf(f) });
+  countries.push({ iso3: f.id, name: f.properties.name, sourceName: null, plants: 0, mw: 0, fossilMw: 0, groups: null, yearKnown: 0, mwYearUnknown: 0, ownerKnown: 0, gen2017: null, hasOwid: owidByIso.has(f.id), hasGeometry: true, onGlobe: true, center: centerOf(f) });
 }
 countries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
@@ -279,6 +378,19 @@ for (const [iso3, c] of byCountry) {
   write(`plants/${iso3}.json`, c.plants.sort((a, b) => b.mw - a.mw));
 }
 
+// OWID: one small file for the globe (all countries, one column, all years),
+// one file per country with every kept column (loaded on demand by later views).
+fs.mkdirSync(path.join(OUT_DIR, 'owid'), { recursive: true });
+const owidNum = (v) => (v == null || v === '' ? null : round(+v, Math.abs(+v) >= 1e6 ? 0 : 3));
+const fossilShare = {};
+for (const [iso3, c] of owidByIso) {
+  const series = { iso3, owidName: c.name, years: OWID_YEARS };
+  for (const [key, col] of Object.entries(OWID_COLUMNS)) series[key] = OWID_YEARS.map((y) => owidNum(c.rows.get(y)?.[col]));
+  write(`owid/${iso3}.json`, series);
+  fossilShare[iso3] = series.fossilShare;
+}
+write('owid-fossil-share.json', { years: OWID_YEARS, column: OWID_COLUMNS.fossilShare, values: fossilShare });
+
 const all = [...byCountry.values()].flatMap((c) => c.plants);
 write('meta.json', {
   dataset: 'Global Power Plant Database',
@@ -294,6 +406,17 @@ write('meta.json', {
   totalMw: round(all.reduce((s, p) => s + p.mw, 0), 1),
   maxPlantMw: Math.max(...all.map((p) => p.mw)),
   minPlantMw: Math.min(...all.map((p) => p.mw)),
+  referenceYear: REFERENCE_YEAR,
+  plantsYearUnknown: all.filter((p) => p.year === null).length,
+  owid: {
+    dataset: 'Energy dataset',
+    publisher: 'Our World in Data',
+    license: 'CC BY 4.0',
+    url: 'https://github.com/owid/energy-data',
+    firstYear: OWID_FIRST_YEAR,
+    lastYear: owidLastYear,
+    wriCountriesWithoutOwid: report.owid.wriCountriesWithoutOwid.map((c) => c.iso3),
+  },
 });
 report.geometryWithoutPlants.sort((a, b) => a.name.localeCompare(b.name));
 write('match-report.json', report);
@@ -312,4 +435,6 @@ for (const s of report.sharedWithHost)
 for (const g of report.gppdCountriesWithoutGeometry) log(`WARNING no geometry for ${g.iso3} ${g.name} (${g.plants} plants)`);
 log(`geometry without ISO code: ${report.geometryWithoutIsoCode.map((g) => g.featureName).join(', ') || 'none'}`);
 log(`countries/territories on the map without plant data: ${report.geometryWithoutPlants.length}`);
+log(`OWID: ${owidByIso.size} countries with a valid ISO3 code kept, ${owidAggregatesDropped.size} aggregates/uncoded entities dropped, years ${OWID_FIRST_YEAR}–${owidLastYear}` + (report.owid.latestYearInFileButPartial ? ` (${report.owid.latestYearInFileButPartial} is partial and not offered)` : ''));
+for (const c of report.owid.wriCountriesWithoutOwid) log(`OWID: no data for WRI country ${c.iso3} ${c.name} (OWID lists it without an ISO code)`);
 if (Object.keys(unknownFuels).length) log('WARNING unknown fuel values (grouped as "other"):', unknownFuels);

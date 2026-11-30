@@ -14,6 +14,13 @@
  * last, on top, and are never hidden under large ones. Fill is slightly
  * transparent so overlaps stay visible; a thin dark stroke keeps pale hues
  * (solar yellow, wind sky blue) legible on the light map.
+ *
+ * SHAPE FILL = AGE KNOWN: filled disc = commissioning year known; hollow ring
+ * = unknown (50.06% of all plants). Fill/no-fill is a separable channel from
+ * hue and size, so the age uncertainty is visible without hiding the plant.
+ *
+ * MARKS ON TOP: basket = accent ring (selection colour), hover = ink ring,
+ * brush = everything outside the brush is faded (focus + context).
  */
 import { quadtree } from 'd3';
 import { R_MAX } from './encoding.js';
@@ -34,46 +41,89 @@ export function projectPlants(plants, projection) {
   return { x, y, tree };
 }
 
-export function drawPlants(ctx, { plants, projected, transform, radius, color, width, height, dpr, highlight, strokeColor, accent }) {
+/**
+ * @param visible  Uint8Array, 1 = drawn (fuel filters); hidden plants are also not hoverable
+ * @param brushed  null, or Uint8Array 1 = inside the brush; the rest is dimmed
+ * @param basket   Set of plant indices in the phase-out basket
+ * @param hovered  index of the hovered plant (shared across views) or null
+ */
+export function drawPlants(ctx, { plants, projected, transform, radius, color, width, height, dpr, visible, brushed, basket, hovered, colors }) {
   const { x, y } = projected;
   const { k, x: tx, y: ty } = transform;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  ctx.lineWidth = 0.6;
-  ctx.strokeStyle = strokeColor;
-  for (let i = 0; i < plants.length; i++) {
+  const onScreen = (sx, sy, r) => sx > -r && sx < width + r && sy > -r && sy < height + r;
+
+  // Two passes when brushing: dimmed context first, brushed plants on top.
+  const passes = brushed ? [0, 1] : [null];
+  for (const pass of passes) {
+    for (let i = 0; i < plants.length; i++) {
+      if (!visible[i]) continue;
+      if (pass !== null && brushed[i] !== pass) continue;
+      const sx = tx + k * x[i];
+      const sy = ty + k * y[i];
+      const r = radius(plants[i].mw);
+      if (!onScreen(sx, sy, r)) continue;
+      const fuel = color(plants[i].group);
+      const dim = pass === 0;
+      if (plants[i].year != null) {
+        // Known commissioning year: filled disc + dark hairline (keeps pale hues legible).
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, 2 * Math.PI);
+        ctx.globalAlpha = dim ? 0.12 : 0.85;
+        ctx.fillStyle = fuel;
+        ctx.fill();
+        if (!dim) {
+          ctx.globalAlpha = 1;
+          ctx.lineWidth = 0.6;
+          ctx.strokeStyle = colors.stroke;
+          ctx.stroke();
+        }
+      } else {
+        // Unknown commissioning year: HOLLOW ring (Rule 3: never drawn as if age 0, never dropped).
+        ctx.globalAlpha = dim ? 0.15 : 1;
+        if (!dim) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, 0, 2 * Math.PI);
+          ctx.lineWidth = 0.6;
+          ctx.strokeStyle = colors.stroke;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(0.5, r - 0.9), 0, 2 * Math.PI);
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = fuel;
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  const ring = (i, color, width, gap) => {
+    if (i == null || !plants[i] || !visible[i]) return;
     const sx = tx + k * x[i];
     const sy = ty + k * y[i];
-    const r = radius(plants[i].mw);
-    if (!(sx > -r && sx < width + r && sy > -r && sy < height + r)) continue; // cull off-screen
+    const r = radius(plants[i].mw) + gap;
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, 2 * Math.PI);
-    ctx.globalAlpha = 0.85;
-    ctx.fillStyle = color(plants[i].group);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    ctx.lineWidth = width + 2.5;
+    ctx.strokeStyle = colors.halo;
     ctx.stroke();
-  }
-  if (highlight != null && plants[highlight]) {
-    const sx = tx + k * x[highlight];
-    const sy = ty + k * y[highlight];
-    const r = radius(plants[highlight].mw) + 2.5;
-    ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, 2 * Math.PI);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
     ctx.stroke();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = accent;
-    ctx.stroke();
-  }
+  };
+  // Phase-out basket: the selection accent, the strongest mark on the map.
+  for (const i of basket) ring(i, colors.accent, 2, 2.5);
+  // Hover (linked across plant views): ink ring, so it never looks like a basket mark.
+  ring(hovered, colors.ink, 1.5, basket.has(hovered) ? 5.5 : 2.5);
 }
 
 /**
  * Index of the plant under screen point [mx, my], or null. If several overlap,
  * returns the one drawn on top (the smallest), matching what the user sees.
  */
-export function plantAt({ plants, projected, transform, radius }, [mx, my], tolerance = 3) {
+export function plantAt({ plants, projected, transform, radius, visible }, [mx, my], tolerance = 3) {
   const { x, y, tree } = projected;
   const [ux, uy] = transform.invert([mx, my]);
   const reach = (R_MAX + tolerance) / transform.k;
@@ -84,7 +134,7 @@ export function plantAt({ plants, projected, transform, radius }, [mx, my], tole
       do {
         const i = n.data;
         const d = Math.hypot(x[i] - ux, y[i] - uy) * transform.k;
-        if (d <= radius(plants[i].mw) + tolerance && (best === null || i > best)) best = i;
+        if (visible[i] && d <= radius(plants[i].mw) + tolerance && (best === null || i > best)) best = i;
       } while ((n = n.next));
     }
     return x0 > ux + reach || x1 < ux - reach || y0 > uy + reach || y1 < uy - reach;

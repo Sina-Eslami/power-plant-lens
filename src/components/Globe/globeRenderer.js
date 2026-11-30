@@ -1,19 +1,22 @@
 /**
  * Globe renderer: pure D3, no React. Globe.jsx owns its lifecycle.
  *
- * WHAT: an orthographic globe of all countries (overview), used to pick the
- * country being advised (selection).
+ * WHAT: an orthographic globe of all countries, shaded by the fossil share of
+ * their electricity (T1 overview: where is the grid fossil-dependent?), used to
+ * pick the country being advised and the comparison set (T3 locate, T4).
  *
  * DESIGN DECISIONS
  * - Orthographic projection: reads as a physical globe, so it works as a
  *   familiar navigation device. It distorts area at the limb, so it is used
  *   only for overview/selection; plants are shown in the equal-area country
  *   view instead.
- * - Colour is reserved: countries with data are one neutral land tone; the
- *   main country is the ONLY coloured shape (accent). Countries with no plants
- *   in the database are paler AND hatched: a second channel, so "no data" is
- *   distinguishable without relying on lightness alone and is never mistaken
- *   for "zero capacity".
+ * - Choropleth: fill lightness = class of fossil share (5 classes, single-hue
+ *   ramp from tokens.js). Countries without a value are near-white AND hatched:
+ *   a second channel, so "no data" is never read as "0% fossil".
+ * - Selection is shown by OUTLINES, not fills, because the fill now carries
+ *   data: main country = thick solid accent outline; comparison countries =
+ *   thinner dashed accent outline; hover = thin ink outline. Each outline gets
+ *   a white halo so it separates from any fill class beneath it.
  * - Soft shading (radial gradient over the sphere) adds depth without
  *   encoding anything; it is kept faint so it never reads as a data value.
  * - Rendered on <canvas>: the 50m geometry (~240 shapes) is redrawn on every
@@ -34,15 +37,24 @@ import versor from 'versor';
 const SCALE_EXTENT = [0.85, 8]; // relative to "globe fits the panel"
 const MARGIN = 12;
 
-export function createGlobe(canvas, { features, borders, hasData, colors, callbacks }) {
+export function createGlobe(canvas, { features, borders, classOf, colors, callbacks }) {
   const ctx = canvas.getContext('2d');
   const projection = d3.geoOrthographic().precision(0.3).clipAngle(90);
   const path = d3.geoPath(projection, ctx);
   const sphere = { type: 'Sphere' };
   const graticule = d3.geoGraticule10();
 
-  const withData = features.filter((f) => hasData(f.id));
-  const withoutData = features.filter((f) => !hasData(f.id));
+  // Features bucketed by choropleth class (index into colors.ramp; -1 = no data),
+  // so a frame needs one fill per class instead of one per country.
+  let buckets = [];
+  function bucket(fn) {
+    buckets = [...colors.ramp.map(() => []), []];
+    for (const f of features) {
+      const c = fn(f.id);
+      buckets[c >= 0 ? c : colors.ramp.length].push(f);
+    }
+  }
+  bucket(classOf);
   const byId = new Map(features.map((f) => [f.id, f]));
   // Bounding boxes pre-filter hit-tests so geoContains runs on 1–3 shapes, not 240.
   const bounds = new Map(features.map((f) => [f.id, d3.geoBounds(f)]));
@@ -104,9 +116,10 @@ export function createGlobe(canvas, { features, borders, hasData, colors, callba
     ctx.lineWidth = 0.5;
     ctx.stroke();
 
-    fill(withData, colors.land);
-    fill(withoutData, colors.landNoData);
-    fill(withoutData, hatch);
+    colors.ramp.forEach((color, i) => fill(buckets[i], color));
+    const noData = buckets[colors.ramp.length];
+    fill(noData, colors.landNoData);
+    fill(noData, hatch);
 
     ctx.beginPath();
     path(borders);
@@ -115,33 +128,27 @@ export function createGlobe(canvas, { features, borders, hasData, colors, callba
     ctx.stroke();
 
     const { main, hovered, comparison } = highlight;
-    if (hovered && hovered !== main && byId.has(hovered)) {
-      const f = byId.get(hovered);
-      fill([f], hasData(hovered) ? colors.landHover : colors.landNoData);
-      if (!hasData(hovered)) fill([f], hatch);
+    const outline = (f, color, width, dash = []) => {
       ctx.beginPath();
       path(f);
-      ctx.strokeStyle = colors.ink;
-      ctx.lineWidth = 1;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = colors.halo;
+      ctx.lineWidth = width + 2.5;
       ctx.stroke();
-    }
-    // Comparison countries (future milestone): accent outline, no fill, so the
-    // main country stays the only solid accent shape.
-    for (const id of comparison) {
-      if (!byId.has(id)) continue;
-      ctx.beginPath();
-      path(byId.get(id));
-      ctx.strokeStyle = colors.accent;
-      ctx.lineWidth = 1.5;
+      ctx.setLineDash(dash);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
       ctx.stroke();
-    }
-    if (main && byId.has(main)) {
-      fill([byId.get(main)], colors.accent);
-      ctx.beginPath();
-      path(byId.get(main));
-      ctx.strokeStyle = colors.accentStrong;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    if (hovered && hovered !== main && byId.has(hovered) && !comparison.includes(hovered)) outline(byId.get(hovered), colors.ink, 1.25);
+    // Comparison set: secondary (thinner, dashed) outline.
+    for (const id of comparison) if (byId.has(id)) outline(byId.get(id), colors.accent, 1.75, [4, 2.5]);
+    // Main country: the strongest mark on the globe.
+    if (main && byId.has(main)) outline(byId.get(main), colors.accent, 2.75);
+    // Hovering an already-outlined country thickens its outline a little.
+    if (hovered && (hovered === main || comparison.includes(hovered)) && byId.has(hovered)) {
+      outline(byId.get(hovered), colors.accentStrong, hovered === main ? 3.5 : 2.5, hovered === main ? [] : [4, 2.5]);
     }
 
     // Limb darkening: a faint vignette toward the edge of the sphere.
@@ -259,6 +266,11 @@ export function createGlobe(canvas, { features, borders, hasData, colors, callba
       projection.translate([w / 2, h / 2]).scale(baseScale * k);
       hatch = makeHatch();
       draw();
+    },
+    /** New choropleth classes (e.g. another year): (id) => class index or -1. */
+    setClasses(fn) {
+      bucket(fn);
+      if (width) draw();
     },
     setHighlight(next) {
       highlight = next;

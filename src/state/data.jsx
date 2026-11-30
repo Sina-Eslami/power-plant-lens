@@ -23,8 +23,8 @@ export function DataProvider({ children }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getJson('world.topo.json'), getJson('countries.json'), getJson('meta.json')])
-      .then(([topo, countryList, meta]) => {
+    Promise.all([getJson('world.topo.json'), getJson('countries.json'), getJson('meta.json'), getJson('owid-fossil-share.json')])
+      .then(([topo, countryList, meta, fossilShare]) => {
         if (cancelled) return;
         const countries = feature(topo, topo.objects.countries).features;
         const territories = feature(topo, topo.objects.territories).features;
@@ -33,6 +33,8 @@ export function DataProvider({ children }) {
           error: null,
           data: {
             meta,
+            /** OWID fossil share of electricity: { years: number[], values: { ISO3: (number|null)[] } } */
+            fossilShare,
             countryList, // sorted by name
             countryById: new Map(countryList.map((c) => [c.iso3, c])),
             /** Features drawn on the globe (one per map unit). */
@@ -93,4 +95,39 @@ export function usePlants(iso3) {
 
   // Never return the previous country's plants while the next one loads.
   return useMemo(() => (result.iso3 === iso3 ? result : { iso3, status: 'loading', plants: [] }), [result, iso3]);
+}
+
+const owidCache = new Map();
+
+/**
+ * OWID series of one country (2000 onward, one array per column, aligned with
+ * `years`), loaded on demand and cached. `data` is null when OWID has no
+ * country with this ISO3 code (e.g. Kosovo, see meta.owid.wriCountriesWithoutOwid).
+ */
+export function useOwid(iso3) {
+  const { countryById } = useData();
+  const has = !!countryById.get(iso3)?.hasOwid;
+  const [result, setResult] = useState({ iso3: null, status: 'idle', data: null });
+  useEffect(() => {
+    if (!iso3 || !has) return setResult({ iso3, status: 'ready', data: null });
+    if (owidCache.has(iso3)) return setResult({ iso3, status: 'ready', data: owidCache.get(iso3) });
+    let cancelled = false;
+    setResult({ iso3, status: 'loading', data: null });
+    getJson(`owid/${iso3}.json`)
+      .then((data) => {
+        owidCache.set(iso3, data);
+        if (!cancelled) setResult({ iso3, status: 'ready', data });
+      })
+      .catch((error) => !cancelled && setResult({ iso3, status: 'error', data: null, error }));
+    return () => {
+      cancelled = true;
+    };
+  }, [iso3, has]);
+  return useMemo(() => (result.iso3 === iso3 ? result : { iso3, status: 'loading', data: null }), [result, iso3]);
+}
+
+/** Value of an OWID series for one year (null if missing). */
+export function owidValue(series, years, year) {
+  const i = years.indexOf(year);
+  return i < 0 ? null : series?.[i] ?? null;
 }
