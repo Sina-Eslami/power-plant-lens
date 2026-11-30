@@ -1,5 +1,6 @@
 /**
  * Analysis panel: the third column, one tab per analytical task.
+ *   Potential     renewable potential vs. use        (T1, T5)  ← first: the main question
  *   Plants        plant comparison scatter + table   (T4, T2)
  *   Countries     country comparison                  (T4, T1)
  *   Phase-out     basket impact + system balance      (T2, T5)
@@ -17,17 +18,19 @@ import { useSelection } from '../../state/selection.jsx';
 import PlantScatter from '../PlantScatter/PlantScatter.jsx';
 import CountryComparison from '../CountryComparison/CountryComparison.jsx';
 import PhaseOutPanel from '../PhaseOut/PhaseOutPanel.jsx';
+import PotentialView from '../Potential/PotentialView.jsx';
 import './AnalysisPanel.css';
 
 const TABS = [
+  { key: 'potential', label: 'Potential', tasks: 'T1 · T5' },
   { key: 'plants', label: 'Plants', tasks: 'T4 · T2' },
-  { key: 'countries', label: 'Countries', tasks: 'T4 · T1' },
+  { key: 'countries', label: 'Countries', tasks: 'T4 · T1 (reference)' },
   { key: 'plan', label: 'Phase-out plan', tasks: 'T2 · T5' },
 ];
 
 export default function AnalysisPanel() {
   const { state } = useSelection();
-  const [tab, setTab] = useState('plants');
+  const [tab, setTab] = useState('potential');
   const refs = useRef({});
   const inBasket = state.basket.filter((b) => b.iso3 === state.main).length;
 
@@ -66,6 +69,8 @@ export default function AnalysisPanel() {
       <div className="tab-body" role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {!state.main ? (
           <p className="panel-hint">Select the country you are advising to compare its plants, compare it with other countries and plan a phase-out.</p>
+        ) : tab === 'potential' ? (
+          <PotentialView />
         ) : tab === 'plants' ? (
           <PlantScatter />
         ) : tab === 'countries' ? (

@@ -268,3 +268,28 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Theory:** layering: the background is a context layer and must stay low in the visual hierarchy, so it uses lightness only, with low chroma and a light top end, while the plants keep saturated hues, hairline strokes and the foreground. Sequential data → lightness ramp. The slate hue is not a fuel colour (greyer than wind's sky blue and hydro's blue), not the warm grey of the globe and not the accent. Country-relative classes, because the task is *within*-country location; absolute values are kept honest through the legend and readout.
 - **Rendering:** the grid is lat/lon and the map is azimuthal equal-area, so each screen pixel block is inverse-projected into the grid (once per projection and zoom end); during zoom the cached image is stretched. 3.4 ms per zoom frame for Spain with the layer on.
 - **Alternatives:** a global fixed scale (the Netherlands would be a single flat class); a multi-hue or viridis ramp (competes with fuel hues); contour lines (harder to read under 800 point marks); drawing the layer in insets too (too small to read; left out).
+
+---
+
+## Step 3: Potential vs. use (the main new view)
+
+### D38. Potential vs. use as the first view after selection
+- **Decision:** a new first tab, "Potential", answers the advisor's main question: *how much of its renewable potential does the country use?* It has two plain-language headlines ("Spain used 0.6% of its estimated solar potential; that potential could cover 8.2× its electricity demand"), an aligned bullet-chart row per resource (solar, onshore wind, offshore wind), the assumption sliders, momentum lines and a methods note. The Countries tab stays as a secondary reference.
+- **Tasks:** T1 (how far from potential), T5 (supply vs. demand).
+- **Data:** potential (derived, quantitative, TWh/yr, depends on assumptions), current generation and demand (OWID, quantitative), resource (C: solar, onshore, offshore).
+- **Theory:** overview first, then zoom and filter, then details on demand (Shneiderman): the first view after selection summarises; the map gives the where. Words and numbers in the headline because the audience is a ministry (Munzner: annotations reduce the cognitive load of a presentation).
+
+### D39. Bullet-chart rows on a LINEAR axis with an axis break
+- **Decision:** each row has a light band (potential, in the fuel's own hue, so solar and wind are recognised from the shared mapping), a narrower solid bar (current generation) and one vertical tick across all rows (national demand). The axis is linear and sized to demand. A potential far beyond it runs to the edge with a break mark (⫽) and its value printed.
+- **Theory:** bars encode length from a common zero, which is the most accurate channel for magnitude (Cleveland & McGill). On a log axis bar lengths are meaningless, and lay readers read them as linear, so **log was rejected** even though potential can be 10–100× demand. The axis break keeps the important comparisons (current vs. demand, potential vs. demand) at full resolution, and the extreme ratio is stated in words. Few's bullet graph (2006) is the model: one quantitative measure against a qualitative band and a reference marker.
+- **Alternatives:** a log scale (rejected, see above); separate scales per row (rows could no longer be compared); a stacked bar of potential (potentials of different resources can compete for the same land, so stacking would suggest they add up).
+
+### D40. Best-land-first calculator with assumption sliders linked to the map
+- **Decision:** the usable land share *s* fills the land from the highest-yield cells down. That means the potential is a sum over the yield table, E = Σ A·s·ρ·yield·hours. Sliders set *s* and capacity density ρ for solar and onshore wind, and the capacity factor (plus floating foundations) for offshore. Moving a solar or wind slider switches the map to that resource and tints the cells in use with the accent, so the slider and the map are linked.
+- **Defaults and sources:** solar ρ = **86 MW/km²** (Bolinger & Bolinger 2022, LBNL/IEEE JPV: median 0.35 MWdc/acre for fixed-tilt PV in 2019; it matches the atlas's fixed-tilt PVOUT per kWp, i.e. DC). Wind ρ = **3 MW/km²** (Denholm et al. 2009, NREL: about 34.5 ha/MW total project area; confirmed through secondary sources because the PDF was not accessible). Offshore CF = **42%** (IRENA 2025, global weighted average for new offshore wind in 2024). Usable land *s* = **1% solar, 5% wind**: placeholders without a source, labelled as such in the UI.
+- **Theory:** dynamic queries (Shneiderman, Ahlberg): continuous controls with immediate feedback in two linked views make the assumptions tangible; the estimate is never shown as a fact. The accent tint means "selected/in use", as everywhere else (D2).
+- **Simplifications (listed in the UI):** no land-use exclusions beyond *s*; solar and wind may claim the same land; one standard technology; annual energy only.
+
+### D41. Momentum: solar and wind share since 2000 on one shared axis
+- **Decision:** two small area-and-line charts (solar, wind) on the same y-axis, filled in the fuel colour, with a dark line on top (a pale yellow line alone would fall below the contrast requirement).
+- **Tasks:** T1 (transition momentum). **Theory:** small multiples with a shared scale (Tufte), so the two growth curves are directly comparable.

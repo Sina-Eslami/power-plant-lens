@@ -158,6 +158,13 @@ export function ResourceLegend({ resource }) {
         <span>{key === 'solar' ? 'kWh/kWp/yr' : 'capacity factor'}</span>
         <span>{fmt(breaks.hi)}</span>
       </div>
+      {resource.used && (
+        <p className="legend-note">
+          <span className="resource-inuse" aria-hidden="true" />
+          In use by the potential estimate: best {formatPct(resource.used.areaKm2 / record.validKm2)} of the land
+          ({formatInt(resource.used.areaKm2)} km²).
+        </p>
+      )}
       {partial && (
         <p className="legend-note">
           <span className="resource-nodata" aria-hidden="true" />

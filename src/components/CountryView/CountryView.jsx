@@ -22,6 +22,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { owidValue, useData, useOwid, usePlants, useRenewables } from '../../state/data.jsx';
 import { RESOURCE_RAMP } from '../../design/tokens.js';
 import { classBreaks } from './resourceLayer.js';
+import { landPotential } from '../../data/potential.js';
 import { ResourceLegend } from './Legends.jsx';
 import { coverage } from '../../data/basket.js';
 import { useSelection } from '../../state/selection.jsx';
@@ -130,8 +131,13 @@ function CountryDetail({ iso3 }) {
     const format = layerKey === 'solar'
       ? (v) => `Solar here: ${formatInt(v * 365)} kWh/kWp/yr`
       : (v) => `Wind here: ${Math.round(v * 100)}% capacity factor`;
-    return { key: layerKey, record, ramp: RESOURCE_RAMP, classOf: breaks.classOf, breaks, format };
-  }, [layerKey, renewables]);
+    // Cells "in use" by the potential calculator (best land first, current share):
+    // tinted with the accent, so moving a slider visibly fills the map.
+    const p = landPotential(record, layerKey, state.assumptions[layerKey]);
+    const threshold = p?.threshold;
+    const inUse = threshold == null ? null : (v) => v >= threshold;
+    return { key: layerKey, record, ramp: RESOURCE_RAMP, classOf: breaks.classOf, breaks, format, inUse, used: p };
+  }, [layerKey, renewables, state.assumptions]);
 
   const yearShare = country.plants ? country.yearKnown / country.plants : 0;
   const ownerShare = country.plants ? country.ownerKnown / country.plants : 0;

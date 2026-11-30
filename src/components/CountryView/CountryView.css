@@ -284,3 +284,4 @@ details.coverage[open] summary { margin-bottom: var(--space-2); }
 .resource-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
 .resource-legend .legend-note { margin-top: 4px; }
 .resource-nodata { display: inline-block; width: 12px; height: 9px; vertical-align: -1px; margin-right: 4px; background: repeating-linear-gradient(-45deg, var(--color-hatch) 0 1px, #faf9f6 1px 4px); box-shadow: inset 0 0 0 1px var(--color-rule); }
+.resource-inuse { display: inline-block; width: 12px; height: 9px; vertical-align: -1px; margin-right: 4px; background: color-mix(in srgb, var(--res-4) 55%, var(--color-accent)); }

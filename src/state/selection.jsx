@@ -21,16 +21,20 @@
  *                 basket and its impact shown full-screen for a ministry.
  *   resourceLayer 'off' | 'solar' | 'wind': background under the plant map;
  *                 also set by the potential view when its sliders are used.
+ *   assumptions   potential-calculator settings { solar: {share, density},
+ *                 wind: {share, density}, offshore: {cf, floating} }; read by
+ *                 the potential view, the map highlight and the plan check.
  *
  * URL hash sync: `main` and `comparison` are mirrored in the hash, e.g. #NLD or
  * #NLD;compare=DEU,BEL, so a view can be shared or reloaded. The rest is
  * session state and never written to the URL.
  */
 import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
+import { DEFAULTS } from '../data/potential.js';
 
 const SelectionContext = createContext(null);
 
-const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [], presenting: false, resourceLayer: 'off' };
+const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [], presenting: false, resourceLayer: 'off', assumptions: DEFAULTS };
 
 function reducer(state, action) {
   switch (action.type) {
@@ -72,6 +76,10 @@ function reducer(state, action) {
       return { ...state, presenting: action.on, hovered: null, hoveredPlant: null };
     case 'setResourceLayer':
       return state.resourceLayer === action.layer ? state : { ...state, resourceLayer: action.layer };
+    case 'setAssumption':
+      return { ...state, assumptions: { ...state.assumptions, [action.group]: { ...state.assumptions[action.group], [action.key]: action.value } } };
+    case 'resetAssumptions':
+      return { ...state, assumptions: DEFAULTS };
     case 'setHiddenFuels':
       return { ...state, hiddenFuels: action.keys };
     case 'toggleFuel': {
@@ -143,6 +151,8 @@ export function SelectionProvider({ children, isValid = () => true }) {
       setHiddenFuels: (keys) => dispatch({ type: 'setHiddenFuels', keys }),
       setPresenting: (on) => dispatch({ type: 'setPresenting', on }),
       setResourceLayer: (layer) => dispatch({ type: 'setResourceLayer', layer }),
+      setAssumption: (group, key, value) => dispatch({ type: 'setAssumption', group, key, value }),
+      resetAssumptions: () => dispatch({ type: 'resetAssumptions' }),
       toggleFuel: (key) => dispatch({ type: 'toggleFuel', key }),
     }),
     [],
