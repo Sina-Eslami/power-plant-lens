@@ -37,6 +37,11 @@
   "clusterGapDeg": 3.0
  },
  "countries": 241,
+ "antimeridianSplit": [
+  "ATA",
+  "FJI",
+  "RUS"
+ ],
  "windNegativeCellsClippedToZero": 1544,
  "plantsSampled": 34936,
  "plantsWithoutSiteValue": {
@@ -44,11 +49,11 @@
   "wind": 2
  },
  "seconds": {
-  "countries": 13.6,
-  "plants": 9.6
+  "countries": 15.2,
+  "plants": 10.1
  },
  "outputBytes": {
-  "countries": 4319098,
+  "countries": 4352420,
   "plantSites": 972158
  },
  "partialCoverage": {
@@ -71,7 +76,7 @@
    {
     "iso3": "RUS",
     "name": "Russia",
-    "coveredShare": 0.409
+    "coveredShare": 0.477
    },
    {
     "iso3": "NOR",
@@ -87,11 +92,6 @@
     "iso3": "FIN",
     "name": "Finland",
     "coveredShare": 0.637
-   },
-   {
-    "iso3": "FJI",
-    "name": "Fiji",
-    "coveredShare": 0.137
    },
    {
     "iso3": "GRL",
@@ -111,19 +111,9 @@
   ],
   "wind": [
    {
-    "iso3": "RUS",
-    "name": "Russia",
-    "coveredShare": 0.988
-   },
-   {
     "iso3": "NOR",
     "name": "Norway",
     "coveredShare": 0.98
-   },
-   {
-    "iso3": "FJI",
-    "name": "Fiji",
-    "coveredShare": 0.909
    },
    {
     "iso3": "GRL",

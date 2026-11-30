@@ -84,11 +84,40 @@ def quantise(v: np.ndarray, qmax: float) -> np.ndarray:
     return (2 + np.round(np.clip(v, 0, qmax) / qmax * (LEVELS - 1))).astype(np.uint8)
 
 
-def polygon_clusters(geom):
+def split_antimeridian(poly, report=None, iso3=None):
+    """world-atlas polygons are SPHERICAL: a ring may cross the 180° meridian
+    (mainland Russia through Chukotka; Wrangel Island; Fiji, ...). Shapely is
+    PLANAR, so such a ring would span lon -180..180 and become a band around the
+    whole globe. Shift it to 0..360°, cut at 180°, and shift the eastern piece
+    back to -180..: two planar polygons that cover exactly the same land."""
+    from shapely.affinity import translate
+    from shapely.geometry import Polygon, box
+    xs = [x for x, _ in poly.exterior.coords]
+    if max(xs) - min(xs) <= 180:
+        return [poly]
+    shift = lambda ring: [((x + 360) if x < 0 else x, y) for x, y in ring]
+    shifted = Polygon(shift(poly.exterior.coords), [shift(r.coords) for r in poly.interiors])
+    if not shifted.is_valid:
+        shifted = shifted.buffer(0)
+    west = shifted.intersection(box(-1, -90, 180, 90))
+    east = translate(shifted.intersection(box(180, -90, 361, 90)), xoff=-360)
+    if report is not None:
+        report.append(iso3)
+    out = []
+    for g in (west, east):
+        out.extend([q for q in getattr(g, 'geoms', [g]) if q.geom_type == 'Polygon' and not q.is_empty])
+    return out
+
+
+SPLIT_REPORT = []
+
+
+def polygon_clusters(geom, iso3=None):
     """Group a country's polygons into parts whose bounding boxes lie within
-    CLUSTER_GAP_DEG of each other (union-find). Natural Earth already splits
-    polygons at the antimeridian, so no part wraps around it."""
-    polys = list(geom.geoms) if geom.geom_type == 'MultiPolygon' else [geom]
+    CLUSTER_GAP_DEG of each other (union-find). Polygons crossing the
+    antimeridian are split first (split_antimeridian), so no part wraps."""
+    raw = list(geom.geoms) if geom.geom_type == 'MultiPolygon' else [geom]
+    polys = [q for p in raw for q in split_antimeridian(p, SPLIT_REPORT, iso3)]
     parent = list(range(len(polys)))
     def find(i):
         while parent[i] != i:
@@ -152,13 +181,13 @@ def png_b64(codes: np.ndarray) -> str:
     return base64.b64encode(buf.getvalue()).decode('ascii')
 
 
-def process_country(geom, ds, cfg, stats):
+def process_country(geom, ds, cfg, stats, iso3=None):
     qmax = cfg['qmax']
     tiles = []
     hist_area = np.zeros(BINS)
     hist_sum = np.zeros(BINS)
     inside_km2 = valid_km2 = 0.0
-    for part in polygon_clusters(geom):
+    for part in polygon_clusters(geom, iso3):
         # Display grid (coarse, adaptive).
         g, (w, s, e, n), size = read_grid(ds, part.bounds, DISPLAY_MAX)
         m = inside_mask(part, g.shape, w, n, size)
@@ -233,7 +262,7 @@ def main():
         iso3 = row['id']
         rec = {'iso3': iso3, 'name': row['name']}
         for key, cfg in RESOURCES.items():
-            r = process_country(row.geometry, datasets[key], cfg, stats)
+            r = process_country(row.geometry, datasets[key], cfg, stats, iso3)
             rec[key] = r
             share = r['validKm2'] / r['insideKm2'] if r['insideKm2'] else 0
             if share == 0:
@@ -260,6 +289,7 @@ def main():
         },
         'grid': {'displayMaxCells': DISPLAY_MAX, 'tableMaxCells': TABLE_MAX, 'bins': BINS, 'clusterGapDeg': CLUSTER_GAP_DEG},
         'countries': int(len(shapes)),
+        'antimeridianSplit': sorted(set(SPLIT_REPORT)),
         'windNegativeCellsClippedToZero': stats['negative_cells'],
         'plantsSampled': n_plants,
         'plantsWithoutSiteValue': missing,
@@ -269,6 +299,7 @@ def main():
     }
     (OUT / 'index.json').write_text(json.dumps(index, indent=1))
     print(json.dumps({k: v for k, v in index.items() if k not in ('partialCoverage',)}, indent=1))
+    print('split at the antimeridian:', sorted(set(SPLIT_REPORT)))
     print('partial coverage:', {k: [c['iso3'] for c in v] for k, v in report['partialCoverage'].items()})
 
 
