@@ -127,3 +127,64 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Decision:** the header shows plant count, capacity, the fossil share of **capacity** (WRI) and the fossil share of **electricity** in 2017 (OWID).
 - **Tasks:** T1.
 - **Theory:** juxtaposition of two complementary indicators: capacity share describes lock-in in infrastructure, generation share describes actual use. Their difference is informative in itself (e.g. NLD: 84% of capacity, 82% of electricity).
+
+---
+
+## M2: Plant comparison (scatter plot + table)
+
+### D19. Scatter plot of commissioning year × capacity (log)
+- **Decision:** one point per plant of the advised country. x = commissioning year, y = capacity on a log scale (axis labelled "Capacity (MW, log scale)"), colour = the shared fuel mapping. All points have the same size.
+- **Tasks:** T4 (plant triage: compare age and size across plants), T1 (aging fleet, concentration in a few large plants), T2 (find candidates).
+- **Data:** year (Q/O), capacity (Q, 1–22,500 MW), fuel group (C).
+- **Theory:** position on a common scale is the most accurate channel for both quantities (Cleveland & McGill; Munzner's ranking), and a scatter plot shows their *joint* distribution: clusters (e.g. Germany's many small gas plants from the 1990s) and outliers (one 2 GW coal plant from 2014) pop out. Log y because capacity spans more than four orders of magnitude; on a linear axis everything below about 500 MW collapses onto the axis. Constant point size: position already encodes capacity, and a second size channel would only increase overplotting. A dashed line marks the 2017 reference year that ages are measured to.
+- **Alternatives:** *parallel coordinates* (handle more attributes, but are hard to read with 10,000 lines, hide the 2D year × size relationship, and are harder to explain to a ministry; a candidate later for the short basket list); *table only* (exact values but no overview of the distribution; added as a complement, D22); *bubble chart sized by capacity factor* (overplotting); *age instead of year on x* (plants commissioned after 2017 would get negative ages; the year is the raw attribute).
+
+### D20. Unknown commissioning year: separate labelled strip
+- **Decision:** the 50% of plants without a year are placed in a strip to the right of the x-axis, separated by a gap and a tinted background and labelled "Year unknown". Their x-position is a deterministic jitter (from the plant id), so the strip doesn't flicker. They use hollow markers, as on the map.
+- **Tasks:** T1, T4. Rule 3 of the task analysis.
+- **Theory:** missing data must remain visible but must not be read as a value. A separated region is the standard way to show missing values in a scatter plot. The strip still shares the y-axis, so unknown-age plants can be compared by capacity and brushed. Example: Germany's 735 small solar parks without a year.
+- **Alternatives:** dropping them (hides half the data); placing them at year 0 or at the axis origin (reads as "very old").
+
+### D21. 2D brush linked both ways with the map
+- **Decision:** dragging in the scatter plot writes the shared `brushed` set. The map and its insets dim every other plant (focus + context). In the other direction, plants added to the basket on the map get accent rings in the scatter plot, and hovering a plant in either view draws an ink ring in both. Clicking without dragging toggles the plant in the basket. "Add all to basket" adds the brushed set.
+- **Tasks:** T3 (where are the old, large plants?), T2 (shortlist a group at once), T4.
+- **Theory:** brushing and linking (Becker & Cleveland 1987) across coordinated views. Dimming rather than hiding keeps the spatial context. The scatter plot and the map are placed side by side (juxtaposition) so both are visible during brushing; the globe column was shrunk to make room.
+- **Alternatives:** a brush on the map (lasso). A spatial brush is less useful here than selecting on attributes, and pan/zoom already uses the drag gesture.
+
+### D22. Sortable detail table as complement
+- **Decision:** below the plot, a table of the brushed plants (or all visible plants), sortable by name, fuel, MW, age in 2017 and capacity factor, with a basket checkbox. Unknown values always sort last. "E" marks capacity factors based on WRI estimates; ⚠ marks impossible values.
+- **Tasks:** T4 (exact ranking on one attribute), T2.
+- **Theory:** tables support *lookup* and *exact ranking* tasks that a plot does not (Munzner: tables for precise values). Sorting unknowns last avoids presenting them as "smallest". The table is also the keyboard and screen-reader route to the same plants.
+
+### D23. Optional colour by capacity factor (2017)
+- **Decision:** a toggle replaces fuel colour with capacity factor on a sequential *cividis* scale (0–100%). Estimated values are drawn as squares and reported values as circles; impossible values as ×; plants without generation data as a grey ring.
+- **Tasks:** T4 ("utilization rate"), T2 (low-utilization candidates).
+- **Theory:** a sequential quantity → a sequential, perceptually ordered ramp; cividis is designed to read the same under colour-vision deficiency. Provenance uses *shape*, which is separable from colour. Impossible values use a mark outside the scale so they can't be read as 0% or 100%. It is a toggle rather than a second plot to keep one consistent view, and fuel colouring stays the default for consistency with the other views.
+
+---
+
+## M3: Country comparison
+
+### D24. Small multiples of 100% stacked bars, fossil first, common scale
+- **Decision:** one row per country (advised country first, with an accent marker; then the comparison set). Each row is a 100% stacked horizontal bar of the electricity mix in the 8 shared fuel categories and colours, with coal, oil and gas left-aligned. All rows use the same 0–100% scale. The fossil total is written next to each name. A toggle switches between 2017 (reference) and 2024 (latest).
+- **Tasks:** T4 (cross-country benchmarking), T1 (fossil dependency).
+- **Data:** OWID shares (Q, part-to-whole) per country (C).
+- **Theory:** part-to-whole → a stacked bar normalised to 100%. In a stacked bar only the first segment has a common baseline (Cleveland & McGill: aligned position beats unaligned length), so the fossil segments come first; the total fossil share is then compared by aligned position, and the textual total removes any doubt. Small multiples (Tufte) with one shared scale make rows directly comparable. Juxtaposition rather than animation, because a viewer compares side by side much better than across a transition (Munzner: juxtapose vs. animate).
+- **Alternatives:** pie charts per country (angle and area are poor channels, and pies are hard to compare across rows); grouped bars (8 bars × n countries is cluttered and loses the part-to-whole message); a world map coloured by mix (no part-to-whole comparison).
+
+### D25. Carbon intensity as a separate, aligned bar column
+- **Decision:** carbon intensity of electricity (gCO₂e/kWh) is shown as a bar in its own column, aligned with each row, on its own common scale starting at 0.
+- **Tasks:** T1 (lock-in with high grid carbon intensity), T4.
+- **Theory:** a different unit must not share the axis of the shares, so it is juxtaposed rather than stacked. A bar from zero is appropriate because the quantity is a ratio. The value is printed as a label.
+- **Alternatives:** a dot plot (equally valid; bars read better for few rows); encoding it as colour on the mix bar (colour is already used for fuel).
+
+### D26. Small-multiple line charts of fossil share, shared y-axis
+- **Decision:** one line chart per country, 2000–2024, all on the same y-axis (0–100%). A dashed vertical line and a dot mark the year shown in the bars. The advised country's line is in the accent colour. The caption shows first → last values.
+- **Tasks:** T1 (transition momentum), T4.
+- **Theory:** a temporal trend → line (position over time). A shared y-axis lets both levels and slopes be compared across panels (Tufte: small multiples). Separate panels rather than one chart with many lines avoids spaghetti and the need for a colour per country.
+- **Alternatives:** one chart with one line per country (needs a hue per country and clashes with the fuel palette); slope charts 2000 → 2024 (hide the path, e.g. a reversal).
+
+### D27. Hover linking between comparison rows and the globe
+- **Decision:** hovering a row or a trend panel writes `hovered`, so the globe outlines that country. Hovering a country on the globe highlights its row and panel.
+- **Tasks:** T4, T3 (where is this peer?).
+- **Theory:** linked highlighting across views gives the abstract chart a geographic reference without labels on the globe.

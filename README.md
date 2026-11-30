@@ -222,6 +222,8 @@ To keep all views consistent across the codebase, enforce these shared rules in 
 2. **Country search** (T3): type a country name, ISO code or common alias (e.g. "USA", "UK", "Holland"). `Enter` advises, `Shift+Enter` or "+ compare" adds to the comparison.
 3. **Comparison bar** (T4): the country being advised and the comparison set as removable chips.
 4. **Country plant view** (T1, T2, T3): every power plant of the advised country, coloured by fuel and sized by capacity, with Fossil / Renewables layer toggles, click-to-filter legend, hollow markers for unknown age, Reported/Estimated badges, and click-to-add to the **phase-out basket**.
+5. **Plant comparison** (T4, T2): scatter plot of commissioning year × capacity (log) with a 2D brush linked to the map, an unknown-year strip, optional colouring by capacity factor, and a sortable detail table.
+6. **Country comparison** (T4, T1): for the advised country and the comparison set, the electricity mix as 100% stacked bars, carbon intensity, and small-multiple line charts of fossil share since 2000.
 
 Why each design choice was made (task, data type, theory, alternatives) is recorded in **[DESIGN_LOG.md](DESIGN_LOG.md)**.
 
@@ -275,6 +277,8 @@ You only need **Node.js**. Python is not required.
 | Comparison bar | `×` removes a comparison country; hovering a chip outlines it on the globe | `Tab` to the `×` buttons |
 | Country map | scroll to zoom, drag to pan, hover a plant for details, **click a plant to add/remove it from the phase-out basket**, click an inset to show it in the main map | arrows pan, `+` / `−` zoom, `0` resets, `N` / `P` step through plants from largest to smallest, `Enter` toggles the current plant in the basket |
 | Fuel filters | layer buttons (Fossil + renewables / Fossil only / Renewables only); click a legend row to hide or show that fuel | `Tab` to the buttons, `Enter` / `Space` |
+| Plant comparison | drag to brush (the map dims everything else), click empty space to clear, click a point to add it to the basket, hover for details; toggle colour Fuel / Capacity factor | the table below is sortable (`Tab` to a column header, `Enter`) and has a basket checkbox per plant |
+| Country comparison | hover a row or trend panel to outline that country on the globe; toggle 2017 / latest year | the same values are in a screen-reader table |
 
 ---
 
@@ -304,6 +308,9 @@ src/
   components/Globe/                    globe (React shell + pure-D3 renderer)
   components/CountrySearch/            ARIA combobox, matching logic, aliases
   components/ComparisonBar/            advised country + comparison chips
+  components/PlantScatter/             plant scatter (canvas + SVG axes/brush) and sortable plant table
+  components/CountryComparison/        mix bars, carbon intensity, fossil-share small multiples
+  components/PlantTooltip/             plant details shared by every plant view
   components/CountryView/              country map: parts (insets), encodings, canvas plant layer, legends
   components/Tooltip/                  shared tooltip
 ```
