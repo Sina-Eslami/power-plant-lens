@@ -28,3 +28,19 @@
 .phaseout.is-presenting .kpis dd:not(.kpi-sub) { font-size: var(--text-xl); }
 .phaseout.is-presenting .kpis dt { font-size: var(--text-sm); }
 .info { display: inline-block; width: 15px; height: 15px; margin-left: 2px; font-size: 11px; line-height: 15px; text-align: center; color: var(--color-accent); border-radius: 50%; cursor: help; font-weight: var(--weight-regular); } .info:focus-visible { outline: 2px solid var(--color-accent); }
+
+.quick-add { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--text-xs); color: var(--color-ink-muted); }
+.chip-button { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; font: inherit; font-size: var(--text-xs); color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-rule-strong); border-radius: 999px; cursor: pointer; }
+.chip-button:hover { border-color: var(--color-accent); }
+.chip-button.is-on { background: var(--color-accent-soft); border-color: var(--color-accent); }
+.chip-button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.chip-button .swatch { width: 9px; height: 9px; margin-right: 5px; }
+.new-build .nb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); padding: 3px 0; border-bottom: 1px solid var(--color-rule); font-size: var(--text-xs); }
+.new-build .check { margin: 0; min-width: 150px; color: var(--color-ink); font-size: var(--text-xs); }
+.nb-controls { display: inline-flex; align-items: center; gap: 6px; }
+.nb-controls input[type='range'] { width: 120px; accent-color: var(--color-accent); }
+.nb-controls input[type='number'] { width: 76px; padding: 1px 4px; font: inherit; font-size: 11px; border: 1px solid var(--color-rule-strong); border-radius: 3px; font-variant-numeric: tabular-nums; }
+.nb-result { color: var(--color-ink-muted); }
+.nb-result strong { color: var(--color-ink); }
+.shift-lede { margin: 0 0 2px; font-size: var(--text-sm); color: var(--color-ink-muted); }
+.shift-lede strong { color: var(--color-ink); }

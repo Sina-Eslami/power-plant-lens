@@ -38,3 +38,11 @@
 .methods p, .methods ul { margin: var(--space-1) 0; line-height: var(--leading); }
 .methods ul { padding-left: 1.2em; }
 @media (max-width: 1500px) { .assumption-grid { grid-template-columns: 1fr 1fr; } }
+
+.km2-field { display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--color-ink-subtle); }
+.km2-field input { width: 74px; padding: 1px 4px; font: inherit; font-size: 11px; color: var(--color-ink); font-variant-numeric: tabular-nums; border: 1px solid var(--color-rule-strong); border-radius: 3px; }
+.km2-field input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.source-note { font-size: 10.5px; color: var(--color-ink-subtle); }
+.source-note summary { cursor: pointer; color: var(--color-accent); width: fit-content; }
+.source-note summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.source-note p { margin: 2px 0 0; line-height: 1.35; color: var(--color-ink-muted); }

@@ -158,7 +158,7 @@ export function ResourceLegend({ resource }) {
   return (
     <figure className="legend resource-legend">
       <figcaption className="legend-title">
-        {key === 'solar' ? 'Solar resource' : 'Wind resource'} <span className="legend-channel">background lightness</span>
+        {key === 'solar' ? 'Solar resource' : 'Wind resource'} <span className="legend-channel">background colour</span>
       </figcaption>
       <div className="resource-ramp" aria-hidden="true">
         {ramp.map((c) => <span key={c} style={{ background: c }} />)}
@@ -170,9 +170,14 @@ export function ResourceLegend({ resource }) {
       </div>
       {resource.used && (
         <p className="legend-note">
+          <span className="resource-inuse is-potential" aria-hidden="true" />
+          Potential land (Potential tab): best {formatPct(resource.used.areaKm2 / record.validKm2)} ({formatInt(resource.used.areaKm2)} km²).
+        </p>
+      )}
+      {resource.newUsed && (
+        <p className="legend-note">
           <span className="resource-inuse" aria-hidden="true" />
-          In use by the potential estimate: best {formatPct(resource.used.areaKm2 / record.validKm2)} of the land
-          ({formatInt(resource.used.areaKm2)} km²).
+          New build in the plan: {formatInt(resource.newUsed.km2)} km².
         </p>
       )}
       {partial && (

@@ -24,24 +24,26 @@
  *   assumptions   potential-calculator settings { solar: {share, density},
  *                 wind: {share, density}, offshore: {cf, floating} }; read by
  *                 the potential view, the map highlight and the plan check.
+ *   newBuild      the phase-out plan's NEW renewables { solar: km², wind: km²,
+ *                 offshore: GW }; default nothing new; reset per country.
  *
  * URL hash sync: `main` and `comparison` are mirrored in the hash, e.g. #NLD or
  * #NLD;compare=DEU,BEL, so a view can be shared or reloaded. The rest is
  * session state and never written to the URL.
  */
 import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
-import { DEFAULTS } from '../data/potential.js';
+import { DEFAULTS, NO_NEW_BUILD } from '../data/potential.js';
 
 const SelectionContext = createContext(null);
 
-const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [], presenting: false, resourceLayer: 'off', assumptions: DEFAULTS };
+const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [], presenting: false, resourceLayer: 'off', assumptions: DEFAULTS, newBuild: NO_NEW_BUILD };
 
 function reducer(state, action) {
   switch (action.type) {
     case 'selectMain':
       if (state.main === action.iso3) return state;
       // A country cannot be both the advised country and its own comparison.
-      return { ...state, main: action.iso3, comparison: state.comparison.filter((c) => c !== action.iso3), hoveredPlant: null, brushed: null };
+      return { ...state, main: action.iso3, comparison: state.comparison.filter((c) => c !== action.iso3), hoveredPlant: null, brushed: null, newBuild: NO_NEW_BUILD };
     case 'toggleComparison': {
       if (action.iso3 === state.main) return state;
       const has = state.comparison.includes(action.iso3);
@@ -53,7 +55,7 @@ function reducer(state, action) {
       return state.hovered === action.iso3 ? state : { ...state, hovered: action.iso3 };
     case 'fromHash': {
       const changed = action.main !== state.main;
-      return { ...state, main: action.main, comparison: action.comparison, ...(changed ? { hoveredPlant: null, brushed: null } : {}) };
+      return { ...state, main: action.main, comparison: action.comparison, ...(changed ? { hoveredPlant: null, brushed: null, newBuild: NO_NEW_BUILD } : {}) };
     }
     case 'setHoveredPlant':
       return state.hoveredPlant === action.id ? state : { ...state, hoveredPlant: action.id };
@@ -78,8 +80,10 @@ function reducer(state, action) {
       return state.resourceLayer === action.layer ? state : { ...state, resourceLayer: action.layer };
     case 'setAssumption':
       return { ...state, assumptions: { ...state.assumptions, [action.group]: { ...state.assumptions[action.group], [action.key]: action.value } } };
+    case 'setNewBuild':
+      return { ...state, newBuild: { ...state.newBuild, [action.key]: Math.max(0, action.value) } };
     case 'resetAssumptions':
-      return { ...state, assumptions: DEFAULTS };
+      return { ...state, assumptions: DEFAULTS, newBuild: NO_NEW_BUILD };
     case 'setHiddenFuels':
       return { ...state, hiddenFuels: action.keys };
     case 'toggleFuel': {
@@ -153,6 +157,8 @@ export function SelectionProvider({ children, isValid = () => true }) {
       setResourceLayer: (layer) => dispatch({ type: 'setResourceLayer', layer }),
       setAssumption: (group, key, value) => dispatch({ type: 'setAssumption', group, key, value }),
       resetAssumptions: () => dispatch({ type: 'resetAssumptions' }),
+      /** key: 'solar' | 'wind' (km² of new land) | 'offshore' (GW); 0 = no new build. */
+      setNewBuild: (key, value) => dispatch({ type: 'setNewBuild', key, value }),
       toggleFuel: (key) => dispatch({ type: 'toggleFuel', key }),
     }),
     [],

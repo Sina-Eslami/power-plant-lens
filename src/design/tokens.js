@@ -55,11 +55,23 @@ export const SEQ_RAMP = ['#ebe3d3', '#d2c2a5', '#ae987a', '#857055', '#574934'];
  */
 export const RESOURCE_RAMP = ['#f2f4f6', '#dde3e8', '#c5cfd7', '#a9b6c2', '#8c9cab', '#6f8294'];
 
+/**
+ * Solar resource: yellow → orange → red (team feedback: the conventional
+ * "sunshine" palette is recognised instantly). Sequential, single direction of
+ * lightness (L* ≈ 96 → 57) so it still reads as ordered. Kept light and
+ * slightly desaturated because it sits UNDER the fuel-coloured plants; solar
+ * (yellow), gas (orange) and oil (vermillion) plants stay distinguishable by
+ * their full saturation and dark hairline stroke (see DESIGN_LOG D45).
+ */
+export const SOLAR_RAMP = ['#fff6d5', '#fde6a6', '#f9cd7c', '#f2ab5f', '#e5844e', '#cf5f45'];
+export const RESOURCE_RAMPS = { solar: SOLAR_RAMP, wind: RESOURCE_RAMP };
+
 /** Mirror the data colours to CSS custom properties (called once in main.jsx). */
 export function applyDataTokens(root = document.documentElement) {
   for (const [key, color] of Object.entries(FUEL_PALETTE)) root.style.setProperty(`--fuel-${key}`, color);
   SEQ_RAMP.forEach((color, i) => root.style.setProperty(`--seq-${i + 1}`, color));
   RESOURCE_RAMP.forEach((color, i) => root.style.setProperty(`--res-${i + 1}`, color));
+  SOLAR_RAMP.forEach((color, i) => root.style.setProperty(`--sol-${i + 1}`, color));
 }
 
 /**

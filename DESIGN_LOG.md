@@ -327,3 +327,35 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Tasks:** T1 (concentration in a few big plants), T3.
 - **Theory / trade-off:** area ∝ value (√ scale) only works if most marks are above the visibility floor. We give up cross-country size comparability (which D13 had chosen) because the focus is now **one** advised country, and cross-country comparison happens in the Countries tab with aligned bars, a more accurate channel than circle area. The maximum radius was reduced from 28 to 22 px because the per-country domain makes large plants bigger in most countries (heavy overlap in the Ruhr area at 28 px); the min/max ratio, and so the share drawn to scale, barely changed.
 - **Alternatives:** lowering only the minimum radius under the global scale (at most about 34% of plants to scale, at sub-pixel sizes); log-scaled area (breaks "area ∝ capacity", which readers assume).
+
+---
+
+## Feedback round (team review)
+
+### D45. Solar background in yellow → orange → red
+- **Decision:** at the team's request, the solar resource layer uses a light, slightly desaturated yellow–orange–red ramp (6 classes, L* ≈ 96 → 57); wind keeps the slate ramp.
+- **Theory / trade-off:** the conventional "sunshine" palette is recognised instantly, and it is still a sequential ramp with one direction of lightness, so the order reads correctly. It shares hue families with the solar (yellow), gas (orange) and oil (vermillion) plant colours, which D37 had avoided. Mitigation: the background stays light and less saturated, while plants keep full saturation and a dark hairline stroke, so they separate by saturation and edge contrast rather than hue. Checked on Spain and the Czech Republic.
+
+### D46. Potential (ceiling) separated from the plan's new build
+- **Problem found in review:** one set of sliders meant both "how much potential exists" and "what the plan builds", so the plan always showed new solar and wind, even for a country whose current solar generation exceeded the estimated potential ("Czech Republic used 117% of its solar potential", yet new solar in the plan).
+- **Decision:** the **Potential** tab now only defines the *ceiling* (usable land as % or exact km², capacity density, offshore CF). The **Phase-out plan** tab has its own *new build* per resource: "No new solar / onshore wind / offshore wind" by **default**, otherwise km² of new land (solar, onshore, best land first) or GW (offshore). New generation is **capped at the remaining potential** (potential − current generation), so new build can never exceed what the land allows. When current generation exceeds the estimate, the Potential tab says so in words instead of showing more than 100%, and new build for that resource is disabled.
+- **Map:** potential land is drawn as an accent **hatch**, new-build land as a **solid** accent tint. Two levels of the same selection colour, distinguished by texture.
+- **Tasks:** T2 (a plan only contains what the advisor adds), T1/T5 (the ceiling).
+- **Theory:** separating model parameters (assumptions) from user decisions (plan) avoids a mode error; defaults must be neutral ("no new build"), so no generation appears without an explicit action.
+
+### D47. Usable land as % or absolute km²
+- **Decision:** every usable-land slider has an exact km² field next to it (both edit the same value). Ministries and planning documents state land in km² or hectares, not as a share of national territory. The "placeholder" badge is removed; that the share has no published default is explained in the methods note.
+
+### D48. Sources that open on click
+- **Decision:** the "default source" hover tooltip (a `title` attribute, invisible on touch and keyboard and slow to appear) is replaced by a native disclosure ("Default · source"), which opens in place with the full citation.
+- **Theory:** details on demand must be reachable by every input method (WCAG 2.1, 1.4.13 / 2.1.1).
+
+### D49. Quick selection by fuel
+- **Decision:** the Phase-out tab has "Add all: Coal (n) / Gas (n) / Oil (n) / All fossil" toggle chips (click again to remove), and the Plants tab has "Select all of a fuel…", which sets the shared *brush* to all plants of that fuel (or all fossil / all renewables). The map then fades the rest, the table lists them, and "add all to basket" works as for a drawn brush.
+- **Tasks:** T2 (a fuel-wide phase-out such as a coal exit is the most common scenario), T3.
+- **Theory:** selection by attribute complements selection by position: the same shared brush state, so all linked views respond identically.
+
+### D50. Electricity mix before → after the plan
+- **Decision:** in the Phase-out tab, a sentence ("Renewables: 11% of the Czech Republic's electricity in 2017 → 17% after the plan; 30.6 TWh … not replaced") and a dumbbell chart on one 0–100% axis: renewables and fossil share before (open dot) and after (filled dot), plus a separate "not replaced" share when new renewables don't cover the basket.
+- **Model (stated under the chart):** total generation stays at the 2017 level; the basket's 2017 generation is removed; new renewables replace it first, any surplus displaces remaining fossil generation, and any shortfall is shown, never hidden.
+- **Theory:** a dumbbell (two points on a common scale joined by a line) encodes change as position and length, which is more accurate than two pie charts or side-by-side stacked bars for a before/after comparison (Cleveland & McGill). The shortfall is explicit, because an unreplaced gap is the main policy risk of a phase-out.

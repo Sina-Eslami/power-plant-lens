@@ -18,7 +18,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as d3 from 'd3';
 import { useData, useOwid, usePlants, useRenewables } from '../../state/data.jsx';
-import { computePotential } from '../../data/potential.js';
+import { computeNewBuild, computePotential, sharesAfterPlan } from '../../data/potential.js';
+import { FUEL_GROUPS } from '../../data/fuel.js';
+import { REFERENCE_YEAR } from '../../data/derive.js';
 import { useSelection } from '../../state/selection.jsx';
 import { useSize } from '../../hooks/useSize.js';
 import { readTokens } from '../../design/tokens.js';
@@ -44,10 +46,35 @@ function PhaseOut({ iso3, presenting }) {
   const { data: owid } = useOwid(iso3);
   const { data: renewables } = useRenewables(iso3);
   const potential = useMemo(() => computePotential(renewables, country.offshore, state.assumptions), [renewables, country.offshore, state.assumptions]);
+  const owidAt = (k, year = REFERENCE_YEAR) => {
+    if (!owid) return null;
+    const i = owid.years.indexOf(year);
+    return i < 0 ? null : owid[k]?.[i] ?? null;
+  };
+  // The plan's NEW renewables (default none), capped at the remaining potential.
+  const current = { solar: owidAt('solarTwh'), wind: owidAt('windTwh') };
+  const newBuild = useMemo(
+    () => computeNewBuild(renewables, country.offshore, state.assumptions, state.newBuild, potential, current),
+    [renewables, country.offshore, state.assumptions, state.newBuild, potential, current.solar, current.wind], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const ids = useMemo(() => new Set(state.basket.filter((b) => b.iso3 === iso3).map((b) => b.id)), [state.basket, iso3]);
   const basket = useMemo(() => plants.filter((p) => ids.has(p.id)), [plants, ids]);
   const summary = useMemo(() => summarizeBasket(basket, country, owid), [basket, country, owid]);
   const cov = useMemo(() => coverage(country, owid), [country, owid]);
+  const basketByKind = useMemo(() => {
+    const out = { fossil: 0, renewable: 0, other: 0 };
+    for (const p of basket) {
+      const g = generation2017(p).gwh ?? 0;
+      const kind = FUEL_BY_KEY.get(p.group).kind;
+      out[kind === 'fossil' ? 'fossil' : kind === 'renewable' ? 'renewable' : 'other'] += g / 1000;
+    }
+    return out;
+  }, [basket]);
+  const shares = owid ? sharesAfterPlan(owidAt, basketByKind, newBuild.total) : null;
+  const fossilByGroup = useMemo(
+    () => FUEL_GROUPS.filter((g) => g.kind === 'fossil').map((g) => ({ ...g, ids: plants.filter((p) => p.group === g.key).map((p) => p.id) })).filter((g) => g.ids.length),
+    [plants],
+  );
   const balance = useMemo(() => systemBalance(owid), [owid]);
   const elsewhere = state.basket.length - ids.size;
 
@@ -60,6 +87,28 @@ function PhaseOut({ iso3, presenting }) {
             : <>The basket for {country.name} is empty. Click plants on the map or in the plant comparison to add them.</>}
           {elsewhere > 0 && <span className="muted"> ({plural(elsewhere, 'plant')} in other countries’ baskets.)</span>}
         </p>
+      )}
+
+      {!presenting && fossilByGroup.length > 0 && (
+        <div className="quick-add" role="group" aria-label="Add all plants of one fuel to the basket">
+          <span>Add all:</span>
+          {fossilByGroup.map((g) => {
+            const all = g.ids.every((id) => ids.has(id));
+            return (
+              <button key={g.key} type="button" className={all ? 'chip-button is-on' : 'chip-button'} aria-pressed={all}
+                onClick={() => (all ? g.ids.forEach((id) => actions.removeFromBasket(id)) : actions.addManyToBasket(g.ids, iso3))}>
+                <span className="swatch" style={{ background: g.color }} aria-hidden="true" />
+                {g.label} ({g.ids.length})
+              </button>
+            );
+          })}
+          {fossilByGroup.length > 1 && (
+            <button type="button" className="chip-button"
+              onClick={() => actions.addManyToBasket(fossilByGroup.flatMap((g) => g.ids), iso3)}>
+              All fossil
+            </button>
+          )}
+        </div>
       )}
 
       <dl className="kpis" aria-label="Phase-out impact">
@@ -95,6 +144,17 @@ function PhaseOut({ iso3, presenting }) {
         </p>
       )}
 
+      {!presenting && (
+        <NewBuildControls country={country} renewables={renewables} potential={potential} newBuild={newBuild} nb={state.newBuild} actions={actions} />
+      )}
+
+      {shares && (
+        <section className="phaseout-section">
+          <h3 className="legend-title">Electricity mix before → after the plan <span className="legend-channel">{REFERENCE_YEAR}, share of generation</span></h3>
+          <ShareShift shares={shares} name={country.name} />
+        </section>
+      )}
+
       <section className="phaseout-section">
         <h3 className="legend-title">
           Energy balance check, not a firm replacement plan{' '}
@@ -109,7 +169,7 @@ function PhaseOut({ iso3, presenting }) {
         </h3>
         <BalanceCheck
           basket={summary.gen}
-          potential={potential}
+          newBuild={newBuild}
           demand={balance?.demand ?? null}
           year={summary.year}
         />
@@ -290,14 +350,15 @@ function BalanceChart({ balance, basketTwh, note = true }) {
  * sliders imply, on one linear TWh axis, with demand as reference. Axis sized
  * to the larger of demand and the basket; a larger renewable figure is broken.
  */
-function BalanceCheck({ basket, potential, demand, year }) {
+function BalanceCheck({ basket, newBuild, demand, year }) {
   const ref = useRef(null);
   const svgRef = useRef(null);
   const { width } = useSize(ref);
   const tokens = useMemo(() => readTokens(['color-ink', 'color-ink-muted', 'color-surface']), []);
-  const solar = potential.solar?.twh ?? 0;
-  const wind = potential.wind?.twh ?? 0;
-  const off = potential.offshore && !potential.offshore.missing ? potential.offshore.twh : 0;
+  // Only what the plan BUILDS (Phase-out tab controls), never the theoretical potential.
+  const solar = newBuild.solar.twh;
+  const wind = newBuild.wind.twh;
+  const off = newBuild.offshore.twh;
   const renew = solar + wind + off;
   const basketTwh = (basket.reported + basket.estimated) / 1000;
   const ROW = 26;
@@ -356,16 +417,123 @@ function BalanceCheck({ basket, potential, demand, year }) {
         </defs>
       </svg>
       <p className="legend-note">
-        {basketTwh > 0
-          ? renew >= basketTwh
-            ? `At the current assumptions (Potential tab), new solar + wind would produce ${fmtX(renew / basketTwh)} the basket’s ${year} generation in a year.`
-            : `At the current assumptions, new solar + wind would replace only ${formatPct(renew / basketTwh)} of the basket’s ${year} generation.`
-          : 'Add plants to the basket to compare.'}{' '}
-        New: solar {formatInt(solar)} · onshore wind {formatInt(wind)} · offshore {formatInt(off)} TWh. Basket: solid = reported, hatched = estimated.
-        Change the assumptions in the Potential tab.
+        {renew === 0
+          ? 'The plan adds no new solar or wind (set new build above), so nothing replaces the basket yet.'
+          : basketTwh > 0
+            ? renew >= basketTwh
+              ? `The plan’s new solar + wind would produce ${fmtX(renew / basketTwh)} the basket’s ${year} generation in a year.`
+              : `The plan’s new solar + wind would replace ${formatPct(renew / basketTwh)} of the basket’s ${year} generation.`
+            : 'Add plants to the basket to compare.'}{' '}
+        {renew > 0 && `New: solar ${formatInt(solar)} · onshore wind ${formatInt(wind)} · offshore ${formatInt(off)} TWh. `}
+        Basket: solid = reported, hatched = estimated.
       </p>
     </div>
   );
 }
 
 const fmtX = (v) => (v >= 10 ? `${formatInt(v)}×` : `${v.toFixed(1)}×`);
+
+/**
+ * New renewables in the plan (default: none). Solar and onshore wind are set
+ * as km² of new land (best land first, within the potential land of the
+ * Potential tab); offshore as GW (within the EEZ potential). New generation is
+ * capped at the remaining potential (potential − current generation).
+ */
+function NewBuildControls({ country, renewables, potential, newBuild, nb, actions }) {
+  const rows = [
+    { key: 'solar', label: 'solar', unit: 'km²', max: potential.solar?.areaKm2 ?? 0, res: newBuild.solar, rem: newBuild.remaining.solar, record: renewables?.solar },
+    { key: 'wind', label: 'onshore wind', unit: 'km²', max: potential.wind?.areaKm2 ?? 0, res: newBuild.wind, rem: newBuild.remaining.wind, record: renewables?.wind },
+    { key: 'offshore', label: 'offshore wind', unit: 'GW', max: newBuild.remaining.offshoreGw, res: newBuild.offshore, rem: null },
+  ];
+  return (
+    <section className="phaseout-section new-build" aria-label="New renewables in the plan">
+      <h3 className="legend-title">New renewables in the plan <span className="legend-channel">best land first, within the potential (Potential tab)</span></h3>
+      {rows.map((r) => {
+        const on = nb[r.key] > 0;
+        const unavailable = r.max <= 0 || (r.rem != null && r.rem <= 0);
+        const step = r.unit === 'GW' ? 0.1 : Math.max(1, Math.round(r.max / 200));
+        return (
+          <div key={r.key} className={on ? 'nb-row is-on' : 'nb-row'}>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!on}
+                disabled={unavailable && !on}
+                onChange={(e) => actions.setNewBuild(r.key, e.target.checked ? 0 : Math.max(step, Math.round(r.max * 0.1 / step) * step))}
+              />
+              No new {r.label}
+            </label>
+            {on && (
+              <span className="nb-controls">
+                <input type="range" min={0} max={r.max} step={step} value={Math.min(nb[r.key], r.max)} aria-label={`New ${r.label} in ${r.unit}`}
+                  onChange={(e) => actions.setNewBuild(r.key, +e.target.value)} />
+                <input type="number" min={0} max={r.max} step={step} value={r.unit === 'GW' ? nb[r.key] : Math.round(nb[r.key])}
+                  aria-label={`New ${r.label} in ${r.unit}, exact value`}
+                  onChange={(e) => actions.setNewBuild(r.key, Math.min(r.max, +e.target.value || 0))} />
+                <span>{r.unit}</span>
+              </span>
+            )}
+            <span className="nb-result">
+              {on
+                ? <>{r.unit === 'km²' ? `${formatInt(r.res.gw)} GW → ` : ''}<strong>{r.res.twh.toFixed(1)} TWh/yr</strong>{r.res.capped ? ' (capped at the remaining potential)' : ''}</>
+                : unavailable
+                  ? r.key === 'offshore' && !country.offshore ? 'no offshore potential' : 'no remaining potential at these assumptions'
+                  : ''}
+            </span>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+/**
+ * Before → after shares (dumbbell rows on one 0–100% axis): renewables and
+ * fossil share of generation in the reference year, and after the plan; any
+ * basket generation not replaced by new renewables is shown as its own share.
+ */
+function ShareShift({ shares, name }) {
+  const ref = useRef(null);
+  const svgRef = useRef(null);
+  const { width } = useSize(ref);
+  const tokens = useMemo(() => readTokens(['color-ink', 'color-ink-muted', 'color-accent', 'color-rule']), []);
+  const rows = [
+    { label: 'Renewables', before: shares.before.renewables, after: shares.after.renewables, color: FUEL_BY_KEY.get('otherRe').color },
+    { label: 'Fossil', before: shares.before.fossil, after: shares.after.fossil, color: FUEL_BY_KEY.get('coal').color },
+    ...(shares.after.notReplaced > 0.0005 ? [{ label: 'Not replaced', before: 0, after: shares.after.notReplaced, color: tokens['color-accent'], gap: true }] : []),
+  ];
+  const ROW = 22;
+  useEffect(() => {
+    if (!width) return;
+    const L = 92;
+    const x = d3.scaleLinear().domain([0, 1]).range([L, width - 70]);
+    const svg = d3.select(svgRef.current).attr('width', width).attr('height', rows.length * ROW + 24);
+    svg.selectAll('*').remove();
+    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${rows.length * ROW + 4})`)
+      .call(d3.axisBottom(x).ticks(4, '%').tickSize(-(rows.length * ROW)).tickSizeOuter(0));
+    rows.forEach((r, i) => {
+      const y = i * ROW + ROW / 2 + 2;
+      svg.append('text').attr('class', 'bal-label').attr('x', 0).attr('y', y).attr('dy', '0.35em').text(r.label);
+      svg.append('line').attr('x1', x(r.before)).attr('x2', x(r.after)).attr('y1', y).attr('y2', y).attr('stroke', tokens['color-ink-muted']).attr('stroke-width', 2);
+      if (!r.gap) svg.append('circle').attr('cx', x(r.before)).attr('cy', y).attr('r', 4.5).attr('fill', '#ffffff').attr('stroke', tokens['color-ink']).attr('stroke-width', 1.25);
+      svg.append('circle').attr('cx', x(r.after)).attr('cy', y).attr('r', 5).attr('fill', r.color).attr('stroke', tokens['color-ink']).attr('stroke-width', 1);
+      svg.append('text').attr('class', 'bal-value').attr('x', width - 66).attr('y', y).attr('dy', '0.35em')
+        .text(r.gap ? `${(r.after * 100).toFixed(1)}%` : `${Math.round(r.before * 100)}% → ${Math.round(r.after * 100)}%`);
+    });
+  }, [width, shares]); // eslint-disable-line react-hooks/exhaustive-deps
+  const b = Math.round(shares.before.renewables * 100);
+  const a = Math.round(shares.after.renewables * 100);
+  return (
+    <div ref={ref} className="balance-chart">
+      <p className="shift-lede">
+        Renewables: <strong>{b}%</strong> of {name}’s electricity in {REFERENCE_YEAR} → <strong>{a}%</strong> after the plan
+        {shares.shortfallTwh > 0.05 && <>; <strong>{shares.shortfallTwh.toFixed(1)} TWh</strong> of the basket’s generation is not replaced by new renewables</>}.
+      </p>
+      <svg ref={svgRef} role="img" aria-label={`Renewables ${b}% before, ${a}% after; fossil ${Math.round(shares.before.fossil * 100)}% before, ${Math.round(shares.after.fossil * 100)}% after.`} />
+      <p className="legend-note">
+        Open dot = {REFERENCE_YEAR}, filled dot = after the plan. Assumes total generation stays at the {REFERENCE_YEAR} level: new renewables replace the basket first, any
+        surplus displaces other fossil generation, any shortfall (“not replaced”) must come from imports, remaining plants, storage or lower demand.
+      </p>
+    </div>
+  );
+}

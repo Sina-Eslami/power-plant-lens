@@ -34,6 +34,7 @@ import { fuelColor } from '../CountryView/encoding.js';
 import { formatInt, formatMw, plural } from '../../lib/format.js';
 import PlantTooltip from '../PlantTooltip/PlantTooltip.jsx';
 import PlantTable from './PlantTable.jsx';
+import { FUEL_GROUPS } from '../../data/fuel.js';
 import { ATTRS, AXIS_OPTIONS, COLOR_OPTIONS, SIZE_OPTIONS, axisFor, isEstimated, isFlagged, positionScale } from './attributes.js';
 import './PlantScatter.css';
 
@@ -320,6 +321,27 @@ function ScatterPanel({ iso3, state, actions }) {
         <>
           <EncodingLegend colorEnc={colorEnc} sizeEnc={sizeEnc} usesCf={usesCf} />
           <div className="brush-bar" aria-live="polite">
+            <label className="enc-select fuel-select">
+              <span className="sr-only">Select all plants of one fuel</span>
+              <select
+                value=""
+                onChange={(e) => {
+                  const k = e.target.value;
+                  if (!k) return;
+                  const kinds = { fossil: (g) => g.kind === 'fossil', renewable: (g) => g.kind === 'renewable' };
+                  const keys = kinds[k] ? FUEL_GROUPS.filter(kinds[k]).map((g) => g.key) : [k];
+                  // A "brush by fuel": same shared selection as a drawn brush (map, table, basket button).
+                  actions.setBrushed(plants.filter((p) => keys.includes(p.group) && !hidden.has(p.group)).map((p) => p.id));
+                }}
+              >
+                <option value="">Select all of a fuel…</option>
+                <option value="fossil">All fossil</option>
+                <option value="renewable">All renewables</option>
+                {FUEL_GROUPS.filter((g) => plants.some((p) => p.group === g.key)).map((g) => (
+                  <option key={g.key} value={g.key}>{g.label} ({plants.filter((p) => p.group === g.key).length})</option>
+                ))}
+              </select>
+            </label>
             {brushedPlants ? (
               <>
                 <span>
@@ -332,7 +354,7 @@ function ScatterPanel({ iso3, state, actions }) {
                 <button type="button" className="link-button" onClick={() => actions.setBrushed(null)}>clear brush</button>
               </>
             ) : (
-              <span className="muted">Drag in the plot to brush a group (the map shows it); click a point to add it to the basket.</span>
+              <span className="muted">or drag in the plot to brush a group (the map shows it); click a point to add it to the basket.</span>
             )}
           </div>
           <PlantTable

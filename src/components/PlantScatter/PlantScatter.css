@@ -44,3 +44,4 @@
 .enc-legend { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); margin-top: var(--space-1); font-size: 11px; color: var(--color-ink-muted); }
 .enc-ramp { display: inline-flex; align-items: center; gap: var(--space-2); }
 .cf-shape.is-square { border-radius: 0; }
+.fuel-select select { font-size: var(--text-xs); }

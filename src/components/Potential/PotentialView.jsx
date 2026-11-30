@@ -102,27 +102,29 @@ function Potential({ iso3 }) {
 
       <section className="assumptions" aria-label="Assumptions">
         <h3 className="legend-title">
-          Assumptions <span className="legend-channel">best land first</span>{' '}
+          Potential assumptions <span className="legend-channel">the ceiling, best land first · new build is set in the Phase-out plan</span>{' '}
           <button type="button" className="link-button" onClick={actions.resetAssumptions}>reset</button>
         </h3>
         <div className="assumption-grid">
           <fieldset>
             <legend>Solar</legend>
-            <Slider label="Usable land" value={a.solar.share} range={RANGES.solarShare} fmt={(v) => `${(v * 100).toFixed(1)}%`} placeholder
-              onChange={(v) => set('solar', 'share', v)} note={pot.solar ? `${formatInt(pot.solar.areaKm2)} km² · ${formatInt(pot.solar.gw)} GW` : ''} />
-            <Slider label="Capacity density" value={a.solar.density} range={RANGES.solarDensity} fmt={(v) => `${v} MW/km²`} source={SOURCES.solarDensity}
+            <Slider id="pot-solar-share" label="Usable land" value={a.solar.share} range={RANGES.solarShare} fmt={(v) => `${(v * 100).toFixed(1)}%`}
+              km2Total={renewables.solar.validKm2}
+              onChange={(v) => set('solar', 'share', v)} note={pot.solar ? `${formatInt(pot.solar.gw)} GW could fit` : ''} />
+            <Slider id="pot-solar-density" label="Capacity density" value={a.solar.density} range={RANGES.solarDensity} fmt={(v) => `${v} MW/km²`} source={SOURCES.solarDensity}
               onChange={(v) => set('solar', 'density', v)} isDefault={a.solar.density === DEFAULTS.solar.density} />
           </fieldset>
           <fieldset>
             <legend>Onshore wind</legend>
-            <Slider label="Usable land" value={a.wind.share} range={RANGES.windShare} fmt={(v) => `${(v * 100).toFixed(1)}%`} placeholder
-              onChange={(v) => set('wind', 'share', v)} note={pot.wind ? `${formatInt(pot.wind.areaKm2)} km² · ${formatInt(pot.wind.gw)} GW` : ''} />
-            <Slider label="Capacity density" value={a.wind.density} range={RANGES.windDensity} fmt={(v) => `${v.toFixed(1)} MW/km²`} source={SOURCES.windDensity}
+            <Slider id="pot-wind-share" label="Usable land" value={a.wind.share} range={RANGES.windShare} fmt={(v) => `${(v * 100).toFixed(1)}%`}
+              km2Total={renewables.wind.validKm2}
+              onChange={(v) => set('wind', 'share', v)} note={pot.wind ? `${formatInt(pot.wind.gw)} GW could fit` : ''} />
+            <Slider id="pot-wind-density" label="Capacity density" value={a.wind.density} range={RANGES.windDensity} fmt={(v) => `${v.toFixed(1)} MW/km²`} source={SOURCES.windDensity}
               onChange={(v) => set('wind', 'density', v)} isDefault={a.wind.density === DEFAULTS.wind.density} />
           </fieldset>
           <fieldset>
             <legend>Offshore wind</legend>
-            <Slider label="Capacity factor" value={a.offshore.cf} range={RANGES.offshoreCf} fmt={(v) => `${Math.round(v * 100)}%`} source={SOURCES.offshoreCf}
+            <Slider id="pot-off-cf" label="Capacity factor" value={a.offshore.cf} range={RANGES.offshoreCf} fmt={(v) => `${Math.round(v * 100)}%`} source={SOURCES.offshoreCf}
               onChange={(v) => actions.setAssumption('offshore', 'cf', v)} isDefault={a.offshore.cf === DEFAULTS.offshore.cf} disabled={!country.offshore} />
             <label className="check">
               <input type="checkbox" checked={a.offshore.floating} disabled={!country.offshore} onChange={(e) => actions.setAssumption('offshore', 'floating', e.target.checked)} />
@@ -167,6 +169,15 @@ function Potential({ iso3 }) {
 
 function Headline({ name, label, current, potential, demand, year }) {
   if (potential == null || potential <= 0) return <p>No {label} potential could be estimated for {name}.</p>;
+  if (current != null && current > potential) {
+    // Never "uses 117% of its potential": the estimate is too low for these assumptions.
+    return (
+      <p>
+        {name}’s {label} generation ({fmtTwh(current)}) <strong>already exceeds</strong> the potential estimated with these land
+        assumptions ({fmtTwh(potential)}): raise the usable land below. No new {label} can be added in the plan until it does.
+      </p>
+    );
+  }
   return (
     <p>
       {name} {year >= 2020 ? 'uses' : `used (${year})`} <strong>{current == null ? 'an unknown share' : fmtShare(current / potential)}</strong> of its
@@ -175,21 +186,47 @@ function Headline({ name, label, current, potential, demand, year }) {
   );
 }
 
-function Slider({ label, value, range, fmt, onChange, note, source, placeholder, isDefault, disabled }) {
+/**
+ * One assumption: a slider plus, for land, an exact km² field (both edit the
+ * same share). Sources open in place on click (a native <details>), so they work
+ * with mouse, keyboard and touch, unlike a hover-only title tooltip.
+ */
+function Slider({ id, label, value, range, fmt, onChange, note, source, isDefault, disabled, km2Total }) {
   const [min, max, step] = range;
+  const km2 = km2Total != null ? Math.round(value * km2Total) : null;
   return (
-    <label className={disabled ? 'slider is-disabled' : 'slider'}>
-      <span className="slider-head">
+    <div className={disabled ? 'slider is-disabled' : 'slider'}>
+      <label className="slider-head" htmlFor={id}>
         <span>{label}</span>
         <span className="slider-value">{fmt(value)}</span>
-      </span>
-      <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => onChange(+e.target.value)} />
-      <span className="slider-note">
-        {placeholder && <span className="badge is-estimated" title={SOURCES.share}>placeholder</span>}
-        {source && <span title={source}>{isDefault ? 'default ' : ''}source ⓘ</span>}
-        {note && <span> {note}</span>}
-      </span>
-    </label>
+      </label>
+      <input id={id} type="range" min={min} max={max} step={step} value={Math.min(max, value)} disabled={disabled} onChange={(e) => onChange(+e.target.value)} />
+      {km2Total != null && (
+        <span className="km2-field">
+          <input
+            type="number"
+            min={0}
+            max={Math.round(km2Total)}
+            step={km2Total > 50000 ? 100 : 10}
+            value={km2}
+            disabled={disabled}
+            aria-label={`${label} in square kilometres`}
+            onChange={(e) => {
+              const v = Math.max(0, Math.min(km2Total, +e.target.value || 0));
+              onChange(v / km2Total);
+            }}
+          />
+          <span>km² of {formatInt(km2Total)}</span>
+        </span>
+      )}
+      {note && <span className="slider-note">{note}</span>}
+      {source && (
+        <details className="source-note">
+          <summary>{isDefault ? 'Default' : 'Changed'} · source</summary>
+          <p>{source}</p>
+        </details>
+      )}
+    </div>
   );
 }
 

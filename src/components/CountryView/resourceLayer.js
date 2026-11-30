@@ -81,7 +81,8 @@ const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)
 /**
  * Paint sampled codes into an offscreen canvas (one pixel per block).
  * @param classOf   (value) => class index into ramp
- * @param inUse     optional (value) => boolean: cells used by the potential calculator, tinted with the accent
+ * @param inUse     optional (value) => 0 | 1 | 2: 1 = inside the estimated potential land (accent
+ *                  hatch), 2 = land used by the plan's NEW build (solid accent tint)
  */
 export function paint(sample, record, { ramp, classOf, noData, accent, inUse }) {
   const { codes, cols, rows } = sample;
@@ -95,6 +96,7 @@ export function paint(sample, record, { ramp, classOf, noData, accent, inUse }) 
   const ac = hexToRgb(accent);
   // Pre-compute colour per code (≤ 66 codes), so the pixel loop is a lookup.
   const lut = new Array(256).fill(null);
+  const level = new Uint8Array(256);
   for (let code = 1; code < 256; code++) {
     const v = codeToValue(code, record);
     if (code === 1) {
@@ -103,9 +105,11 @@ export function paint(sample, record, { ramp, classOf, noData, accent, inUse }) 
     }
     if (v == null) continue;
     let rgb = rampRgb[classOf(v)];
-    if (inUse?.(v)) rgb = rgb.map((x, k) => Math.round(x * 0.55 + ac[k] * 0.45)); // accent tint = "in use"
+    level[code] = inUse ? inUse(v) : 0;
+    if (level[code] === 2) rgb = rgb.map((x, k) => Math.round(x * 0.45 + ac[k] * 0.55)); // solid accent = new build
     lut[code] = rgb;
   }
+  const acc = ac;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const i = r * cols + c;
@@ -114,6 +118,8 @@ export function paint(sample, record, { ramp, classOf, noData, accent, inUse }) 
       let rgb = lut[code];
       // No data: light background with a sparse diagonal hatch (never drawn as a low value).
       if (!rgb) rgb = (r + c) % 4 === 0 ? nd : [250, 249, 246];
+      // Potential land: accent diagonal hatch over the ramp colour (the ramp stays readable).
+      else if (level[code] === 1 && (r - c) % 3 === 0) rgb = acc;
       img.data[i * 4] = rgb[0];
       img.data[i * 4 + 1] = rgb[1];
       img.data[i * 4 + 2] = rgb[2];

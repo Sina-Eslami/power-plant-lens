@@ -20,9 +20,9 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { owidValue, useData, useOwid, usePlants, useRenewables } from '../../state/data.jsx';
-import { RESOURCE_RAMP } from '../../design/tokens.js';
+import { RESOURCE_RAMPS } from '../../design/tokens.js';
 import { classBreaks } from './resourceLayer.js';
-import { landPotential } from '../../data/potential.js';
+import { landPotential, newLandGeneration } from '../../data/potential.js';
 import { ResourceLegend } from './Legends.jsx';
 import { coverage } from '../../data/basket.js';
 import { useSelection } from '../../state/selection.jsx';
@@ -128,18 +128,22 @@ function CountryDetail({ iso3 }) {
   const resource = useMemo(() => {
     const record = layerKey !== 'off' ? renewables?.[layerKey] : null;
     if (!record || !record.table.length) return null;
-    const breaks = classBreaks(record, RESOURCE_RAMP.length);
+    const ramp = RESOURCE_RAMPS[layerKey];
+    const breaks = classBreaks(record, ramp.length);
     if (!breaks) return null;
     const format = layerKey === 'solar'
       ? (v) => `Solar here: ${formatInt(v * 365)} kWh/kWp/yr`
       : (v) => `Wind here: ${Math.round(v * 100)}% capacity factor`;
-    // Cells "in use" by the potential calculator (best land first, current share):
-    // tinted with the accent, so moving a slider visibly fills the map.
-    const p = landPotential(record, layerKey, state.assumptions[layerKey]);
-    const threshold = p?.threshold;
-    const inUse = threshold == null ? null : (v) => v >= threshold;
-    return { key: layerKey, record, ramp: RESOURCE_RAMP, classOf: breaks.classOf, breaks, format, inUse, used: p };
-  }, [layerKey, renewables, state.assumptions]);
+    // Land "in use", best land first: hatched = the estimated POTENTIAL land
+    // (Potential tab), solid accent = land the plan's NEW build uses (Phase-out tab).
+    const a = state.assumptions[layerKey];
+    const p = landPotential(record, layerKey, a);
+    const nb = newLandGeneration(record, layerKey, state.newBuild[layerKey], a.density, null);
+    const tPot = p?.threshold;
+    const tNew = nb.km2 > 0 ? nb.threshold : null;
+    const inUse = tPot == null && tNew == null ? null : (v) => (tNew != null && v >= tNew ? 2 : tPot != null && v >= tPot ? 1 : 0);
+    return { key: layerKey, record, ramp, classOf: breaks.classOf, breaks, format, inUse, used: p, newUsed: nb.km2 > 0 ? nb : null };
+  }, [layerKey, renewables, state.assumptions, state.newBuild]);
 
   const yearShare = country.plants ? country.yearKnown / country.plants : 0;
   const ownerShare = country.plants ? country.ownerKnown / country.plants : 0;
