@@ -30,6 +30,7 @@ import { FUEL_GROUPS } from '../../data/fuel.js';
 import { REFERENCE_YEAR } from '../../data/derive.js';
 import { formatInt, formatLonLat, formatMw, formatPct, formatTwh, plural } from '../../lib/format.js';
 import PlantTooltip from '../PlantTooltip/PlantTooltip.jsx';
+import Info from '../Info/Info.jsx';
 import PlantMap from './PlantMap.jsx';
 import { AgeLegend, FuelLegend, SizeLegend } from './Legends.jsx';
 import { computeParts } from './parts.js';
@@ -62,8 +63,7 @@ function NoSelection() {
   return (
     <div className="country-empty">
       <h2 id="country-title" className="panel-title">Country view</h2>
-      <p>Select the country you are advising: click it on the globe or search for it by name or ISO code.</p>
-      <p className="muted">Its power plants will appear here, coloured by fuel and sized by capacity.</p>
+      <p className="muted">No country selected yet</p>
     </div>
   );
 }
@@ -165,36 +165,36 @@ function CountryDetail({ iso3 }) {
         </div>
         {country.plants > 0 && (
           <dl className="country-stats">
-            <div><dt>Plants</dt><dd>{formatInt(country.plants)}</dd></div>
-            <div><dt>Capacity</dt><dd>{formatMw(country.mw)}</dd></div>
-            <div><dt>Fossil capacity</dt><dd>{country.mw ? formatPct(country.fossilMw / country.mw) : '–'}</dd></div>
             <div>
               <dt>Fossil electricity {REFERENCE_YEAR}</dt>
               <dd>{share2017 == null ? <span className="muted">no data</span> : `${Math.round(share2017)}%`}</dd>
             </div>
-            <div title="Summed 2017 generation of the plants in this database (reported + WRI-estimated) as a share of national generation (OWID). See the Phase-out plan tab.">
-              <dt>Coverage {REFERENCE_YEAR}</dt>
+            <div><dt>Capacity</dt><dd>{formatMw(country.mw)}</dd></div>
+            <div>
+              <dt>
+                Coverage
+                {cov && !presenting && (
+                  <Info label="What coverage means">
+                    The {formatInt(country.plants)} plants in this database produced {formatTwh((cov.reported + cov.estimated) * 1000)} of {country.name}’s{' '}
+                    {formatTwh(cov.national * 1000)} in {REFERENCE_YEAR} ({formatPct(cov.reportedRatio)} reported, the rest estimated by WRI).
+                    {cov.ratio > 1.05 ? ' Above 100%: WRI estimates and national totals disagree, so read it as approximate.' : ' The map does not show the rest.'}
+                  </Info>
+                )}
+              </dt>
               <dd>{cov ? formatPct(cov.ratio) : <span className="muted">–</span>}</dd>
             </div>
           </dl>
         )}
       </header>
-      {cov && !presenting && (
-        <p className="coverage-line">
-          Plants in this database account for {formatPct(cov.ratio)} of {country.name}’s {REFERENCE_YEAR} electricity generation
-          {cov.ratio > 1.05 ? ' (above 100%: WRI estimates and OWID totals disagree; read as approximate)' : ''}.
-        </p>
-      )}
 
       {country.plants === 0 && (
         <p className="notice" role="status">
-          No power plants are recorded for {country.name} in the Global Power Plant Database. That does not mean it has none:
-          the database is incomplete for many smaller countries and territories.
+          No plants recorded in the database
         </p>
       )}
       {country.plants > 0 && country.plants < FEW_PLANTS && (
         <p className="notice" role="status">
-          Only {plural(country.plants, 'plant')} recorded for {country.name}. The map is likely incomplete.
+          Only {plural(country.plants, 'plant')} recorded: map likely incomplete
         </p>
       )}
 
@@ -242,7 +242,7 @@ function CountryDetail({ iso3 }) {
                 <button type="button" className="link-button" onClick={() => actions.clearBasket(iso3)}>clear</button>
               </>
             ) : (
-              <span className="muted">click plants to add</span>
+              <span className="muted">empty</span>
             )}
             {basketElsewhere > 0 && <span className="muted"> (+{basketElsewhere} elsewhere)</span>}
           </div>
@@ -264,10 +264,7 @@ function CountryDetail({ iso3 }) {
                       ← Back to main area
                     </button>
                   )}
-                  {!presenting && (
-                    <span className="map-hint" aria-hidden="true">Click a plant: basket · scroll: zoom · drag: pan · keys: arrows, +/−, 0, N/P, Enter</span>
-                  )}
-                  {presenting && !inBasket.length && <span className="map-hint">The basket is empty: exit presentation and click plants to add them.</span>}
+                  {presenting && !inBasket.length && <span className="map-hint">No plants selected yet</span>}
                 </div>
                 <PlantMap
                   {...boxProps}
@@ -306,14 +303,14 @@ function CountryDetail({ iso3 }) {
         <aside className="legend-column" aria-label="Legend and data notes">
           <FuelLegend groups={country.groups} totalMw={country.mw} hidden={state.hiddenFuels} onToggle={presenting ? undefined : actions.toggleFuel} />
           {resource && <ResourceLegend resource={resource} />}
-          <SizeLegend radius={radius} maxMw={countryMaxMw} countryName={country.name} plants={plants} />
+          <SizeLegend radius={radius} maxMw={countryMaxMw} />
           <AgeLegend country={country} />
           {presenting && inBasket.length > 0 && (
-            <p className="legend-note"><span className="basket-dot inline" aria-hidden="true" /> Ring = proposed for phase-out; other plants faded.</p>
+            <p className="legend-note"><span className="basket-dot inline" aria-hidden="true" /> Proposed for phase-out</p>
           )}
           {!presenting && (
             <details className="coverage">
-              <summary className="legend-title">About the data</summary>
+              <summary className="legend-title">Method &amp; sources</summary>
               <p>{meta.coverageNote} Absence of a plant here is not evidence that none exists.</p>
               {country.plants > 0 && (
                 <p>

@@ -25,7 +25,7 @@ export function FuelLegend({ groups, totalMw, hidden = [], onToggle }) {
   return (
     <figure className="legend">
       <figcaption className="legend-title">
-        Fuel <span className="legend-channel">colour{onToggle ? ' · click to filter' : ''}</span>
+        Fuel <span className="legend-channel">colour</span>
       </figcaption>
       <table className="fuel-legend">
         <thead className="sr-only">
@@ -90,10 +90,6 @@ export function AgeLegend({ country }) {
           Unknown ({formatInt(unknown)})
         </li>
       </ul>
-      <p className="legend-note">
-        Age is unknown for {formatPct(country.mw ? country.mwYearUnknown / country.mw : 0)} of this country’s capacity. Those plants are
-        kept in every total and never treated as new.
-      </p>
     </figure>
   );
 }
@@ -106,7 +102,7 @@ function sizeSteps(radius, maxMw) {
   return [valid[0], valid[2], valid[4], valid[6]].filter((v) => v != null);
 }
 
-export function SizeLegend({ radius, maxMw, countryName, plants = [] }) {
+export function SizeLegend({ radius, maxMw }) {
   const LINE = 13; // min. vertical distance between labels
   const steps = sizeSteps(radius, maxMw);
   if (!steps.length) return null;
@@ -123,10 +119,9 @@ export function SizeLegend({ radius, maxMw, countryName, plants = [] }) {
     acc.push({ v, r, top, labelY: prev ? Math.min(top, prev.labelY - LINE) : top });
     return acc;
   }, []);
-  const toScale = plants.length ? plants.filter((p) => p.mw >= radius.minVisibleMw).length / plants.length : null;
   return (
     <figure className="legend">
-      <figcaption className="legend-title">Capacity <span className="legend-channel">circle area</span></figcaption>
+      <figcaption className="legend-title">Capacity <span className="legend-channel">circle area, this country’s scale</span></figcaption>
       <svg width={190} height={h} role="img" aria-label={`Circle sizes: ${steps.map((v) => formatMw(v)).join(', ')}`}>
         {items.reverse().map(({ v, r, top, labelY }) => (
           <g key={v}>
@@ -138,11 +133,6 @@ export function SizeLegend({ radius, maxMw, countryName, plants = [] }) {
           </g>
         ))}
       </svg>
-      <p className="legend-note">
-        Scaled to {countryName}’s largest plant ({formatMw(maxMw)}): compare sizes within this country only.
-        {' '}Plants under {formatMw(radius.minVisibleMw)} are drawn at the minimum size
-        {toScale != null && ` (${formatPct(1 - toScale)} of plants)`}.
-      </p>
     </figure>
   );
 }
@@ -158,7 +148,7 @@ export function ResourceLegend({ resource }) {
   return (
     <figure className="legend resource-legend">
       <figcaption className="legend-title">
-        {key === 'solar' ? 'Solar resource' : 'Wind resource'} <span className="legend-channel">background colour</span>
+        {key === 'solar' ? 'Solar yield' : 'Wind capacity factor'} <span className="legend-channel">background, this country’s range</span>
       </figcaption>
       <div className="resource-ramp" aria-hidden="true">
         {ramp.map((c) => <span key={c} style={{ background: c }} />)}
@@ -171,27 +161,22 @@ export function ResourceLegend({ resource }) {
       {resource.used && (
         <p className="legend-note">
           <span className="resource-inuse is-potential" aria-hidden="true" />
-          Potential land (Potential tab): best {formatPct(resource.used.areaKm2 / record.validKm2)} ({formatInt(resource.used.areaKm2)} km²).
+          Potential land: best {formatPct(resource.used.areaKm2 / record.validKm2)} ({formatInt(resource.used.areaKm2)} km²)
         </p>
       )}
       {resource.newUsed && (
         <p className="legend-note">
           <span className="resource-inuse" aria-hidden="true" />
-          New build in the plan: {formatInt(resource.newUsed.km2)} km².
+          New build: {formatInt(resource.newUsed.km2)} km²
         </p>
       )}
       {partial && (
         <p className="legend-note">
           <span className="resource-nodata" aria-hidden="true" />
-          No data for {formatPct(1 - record.validKm2 / record.insideKm2)} of the land
-          {key === 'solar' ? ' (the atlas stops at 65°N)' : ''}.
+          No data ({formatPct(1 - record.validKm2 / record.insideKm2)} of land)
         </p>
       )}
-      <p className="legend-note">
-        Scaled to this country’s range. {key === 'solar'
-          ? 'PV output of a standard fixed-tilt system. Source: Global Solar Atlas 2.0 (Solargis / World Bank, ESMAP).'
-          : 'Capacity factor of an IEC class 2 turbine at 100 m. Source: Global Wind Atlas 4.0 (DTU / World Bank, ESMAP).'}
-      </p>
+      <p className="legend-note">Source: {key === 'solar' ? 'Global Solar Atlas 2.0' : 'Global Wind Atlas 4.0'}</p>
     </figure>
   );
 }

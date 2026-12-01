@@ -68,7 +68,7 @@ export default function AnalysisPanel() {
       </div>
       <div className="tab-body" role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {!state.main ? (
-          <p className="panel-hint">Select the country you are advising to compare its plants, compare it with other countries and plan a phase-out.</p>
+          <p className="panel-hint">No country selected yet</p>
         ) : tab === 'potential' ? (
           <PotentialView />
         ) : tab === 'plants' ? (

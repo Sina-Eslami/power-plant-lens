@@ -19,8 +19,7 @@ export default function ComparisonBar() {
     <div className="compare-bar" role="group" aria-label="Country being advised and comparison set">
       <span className="compare-label">Advising</span>
       <span className="chip is-main" {...hover(state.main)}>{main?.name}</span>
-      <span className="compare-label">compared with</span>
-      {state.comparison.length === 0 && <span className="compare-empty">none yet: shift-click the globe or use “+ compare” in search</span>}
+      {state.comparison.length > 0 && <span className="compare-label">compared with</span>}
       <ul className="chips">
         {state.comparison.map((iso3) => (
           <li key={iso3} className="chip is-compare" {...hover(iso3)}>

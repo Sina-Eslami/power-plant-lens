@@ -86,11 +86,6 @@ export default function CountryComparison({ compact = false }) {
   return (
     <div className={compact ? 'tab-view comparison-view is-compact' : 'tab-view comparison-view'}>
       <header className={compact ? 'sr-only' : 'view-controls'}>
-        <p className={compact ? 'sr-only' : 'panel-hint'}>
-          {state.comparison.length
-            ? 'Advised country (marked) and comparison set.'
-            : 'Add comparison countries: shift-click the globe or “+ compare” in search.'}
-        </p>
         {!compact && <div className="segmented" role="group" aria-label="Year of electricity mix">
           {years.map((y) => (
             <button key={y} type="button" aria-pressed={year === y} className={year === y ? 'is-on' : ''} onClick={() => setYear(y)}>
@@ -129,8 +124,7 @@ export default function CountryComparison({ compact = false }) {
         ))}
       </div>
       <p className="legend-note">
-        Source: Our World in Data (Ember, Energy Institute). Same y-axis (0–100%) in every panel. Vertical line: the year shown
-        in the bars above.
+        Source: Our World in Data (Ember, Energy Institute)
       </p>
       </>}
 

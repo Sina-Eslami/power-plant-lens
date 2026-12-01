@@ -26,6 +26,7 @@ import { readTokens } from '../../design/tokens.js';
 import { FUEL_BY_KEY } from '../../data/fuel.js';
 import { computePotential, DEFAULTS, RANGES, SOURCES } from '../../data/potential.js';
 import { formatInt } from '../../lib/format.js';
+import Info from '../Info/Info.jsx';
 import './Potential.css';
 
 const fmtTwh = (v) => (v == null ? '–' : v >= 100 ? `${formatInt(v)} TWh` : v >= 1 ? `${v.toFixed(1)} TWh` : `${v.toFixed(2)} TWh`);
@@ -79,7 +80,6 @@ function Potential({ iso3 }) {
   return (
     <div className="tab-view potential-view">
       <header className="view-controls">
-        <p className="panel-hint">Estimates under the assumptions below, not forecasts.</p>
         <div className="segmented" role="group" aria-label="Year of current generation and demand">
           {[meta.referenceYear, meta.owid.lastYear].map((y) => (
             <button key={y} type="button" aria-pressed={year === y} className={year === y ? 'is-on' : ''} onClick={() => setYear(y)}>
@@ -97,12 +97,13 @@ function Potential({ iso3 }) {
       <BulletChart rows={rows} demand={demand} year={year} />
       <p className="legend-note bullet-key">
         <span className="key-band" aria-hidden="true" /> estimated potential <span className="key-bar" aria-hidden="true" /> generation in {year} (OWID)
-        <span className="key-tick" aria-hidden="true" /> demand · *OWID does not split wind, so all current wind is on the onshore row.
+        <span className="key-tick" aria-hidden="true" /> demand
+        <Info label="About current wind generation">Our World in Data does not split onshore and offshore wind, so all current wind (*) is on the onshore row.</Info>
       </p>
 
       <section className="assumptions" aria-label="Assumptions">
         <h3 className="legend-title">
-          Potential assumptions <span className="legend-channel">the ceiling, best land first · new build is set in the Phase-out plan</span>{' '}
+          Potential assumptions{' '}
           <button type="button" className="link-button" onClick={actions.resetAssumptions}>reset</button>
         </h3>
         <div className="assumption-grid">
@@ -143,7 +144,7 @@ function Potential({ iso3 }) {
       <Momentum owid={owid} lastYear={meta.owid.lastYear} />
 
       <details className="methods">
-        <summary className="legend-title">Method, sources and simplifications</summary>
+        <summary className="legend-title">Method &amp; sources</summary>
         <p>
           Potential = best land first: the usable share of land is filled from the highest-yield cells down (solar: PVOUT × 365 kWh/kWp/yr;
           wind: capacity factor × 8,760 h), times the capacity density. Offshore = World Bank technical potential in the country’s own EEZ (GW)
@@ -173,15 +174,15 @@ function Headline({ name, label, current, potential, demand, year }) {
     // Never "uses 117% of its potential": the estimate is too low for these assumptions.
     return (
       <p>
-        {name}’s {label} generation ({fmtTwh(current)}) <strong>already exceeds</strong> the potential estimated with these land
-        assumptions ({fmtTwh(potential)}): raise the usable land below. No new {label} can be added in the plan until it does.
+        {name}’s {label} generation ({fmtTwh(current)}) <strong>already exceeds</strong> the {label} potential estimated with the
+        land assumptions below ({fmtTwh(potential)}).
       </p>
     );
   }
   return (
     <p>
-      {name} {year >= 2020 ? 'uses' : `used (${year})`} <strong>{current == null ? 'an unknown share' : fmtShare(current / potential)}</strong> of its
-      estimated {label} potential{demand ? <>; that potential could cover <strong>{fmtTimes(potential / demand)}</strong> its electricity demand</> : ''}.
+      {name} {year >= 2020 ? 'uses' : `used (${year})`} <strong>{current == null ? 'an unknown share' : fmtShare(current / potential)}</strong> of its{' '}
+      {label} potential as estimated with the land assumptions below{demand ? <>; that potential could cover <strong>{fmtTimes(potential / demand)}</strong> its electricity demand</> : ''}.
     </p>
   );
 }

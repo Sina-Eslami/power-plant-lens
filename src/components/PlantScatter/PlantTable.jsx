@@ -101,8 +101,8 @@ export default function PlantTable({ plants, iso3, basketIds, hoveredId, actions
           })}
         </tbody>
       </table>
-      {plants.length > MAX_ROWS && <p className="legend-note">Showing the first {MAX_ROWS} of {formatInt(plants.length)} plants in this order. Brush or sort to see others.</p>}
-      <p className="legend-note">E = capacity factor based on WRI’s estimated generation · ⚠ = impossible value (outside 0–100%), shown as recorded.</p>
+      {plants.length > MAX_ROWS && <p className="legend-note">First {MAX_ROWS} of {formatInt(plants.length)} shown</p>}
+      <p className="legend-note">E = estimated by WRI · ⚠ = outside 0–100%</p>
     </div>
   );
 }

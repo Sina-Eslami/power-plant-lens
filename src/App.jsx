@@ -21,6 +21,7 @@ import ComparisonBar from './components/ComparisonBar/ComparisonBar.jsx';
 import CountryComparison from './components/CountryComparison/CountryComparison.jsx';
 import AnalysisPanel from './components/AnalysisPanel/AnalysisPanel.jsx';
 import PhaseOutPanel from './components/PhaseOut/PhaseOutPanel.jsx';
+import HowTo from './components/HowTo/HowTo.jsx';
 
 export default function App() {
   const { status, data, error } = useDataState();
@@ -81,6 +82,7 @@ function Shell() {
           <>
             <ComparisonBar />
             <CountrySearch />
+            <HowTo />
           </>
         )}
         <button

@@ -373,3 +373,87 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Bug fixed:** world-atlas polygons are spherical, and some rings cross the 180° meridian (mainland Russia through Chukotka, Wrangel Island, Fiji, Antarctica). The Python step used planar (shapely) geometry, so such a ring spanned lon −180…180 and became a **band around the whole Arctic**. It was rasterised as Russian land (a ring in the resource layer, about 1.9 million km² too much land in Russia's yield table, and a false "14% solar coverage" for Fiji). The browser maps were never affected; d3 works on the sphere.
 - **Fix:** before rasterising, a ring spanning more than 180° of longitude is shifted to 0–360°, cut at 180°, and its eastern piece shifted back. The result is two planar polygons covering exactly the same land. Russia: 16.88 million km² (was 18.79); 3 grid parts (mainland, Chukotka east of 180°, Kaliningrad). Countries affected: RUS, FJI, ATA (listed in `index.json` as `antimeridianSplit`).
 - **Lesson for the report:** mixing spherical (d3) and planar (GIS) geometry needs an explicit antimeridian rule; the bug was visible only in the polar view of Russia.
+
+## Polish pass: declutter (interim report)
+
+### D54. Show, don't explain: instructions in one overlay, explanations behind one ⓘ per view
+- **Problem found in review:** the interface read like a report. Every view carried hint lines ("Click: advise · Shift-click: compare …"), legends carried method paragraphs, and the country header had a coverage sentence next to five stats. A user does not read this, and it competes with the data for attention.
+- **Decision:**
+  - Visible text is limited to view titles, axis labels with units, legend items with units, headline numbers, control labels and one short source line per view (plus the global footer).
+  - All interaction instructions are in one **"How to use"** overlay in the header: a non-modal dialog that closes on Esc, on a click outside and with its close button, and returns focus to the button.
+  - Explanations a user occasionally needs are behind at most **one ⓘ per view** (at most two sentences). It opens on hover or focus and pins on click, so it also works on touch and keyboard.
+    - Country header: Coverage.
+    - Potential: the OWID wind split.
+    - Phase-out plan: the before → after model and the energy-balance caveat (one ⓘ per chart).
+  - Longer method notes stay in at most one collapsed **"Method & sources"** per view.
+  - The country header keeps 3 stats: Fossil electricity 2017, Capacity, Coverage (ⓘ).
+  - Empty states are minimal ("No country selected yet", "No plants selected yet", basket "empty").
+- **Headline numbers that depend on an assumption say so in the same sentence:** "… of its solar potential *as estimated with the land assumptions below*"; "… → 33% after the plan, *if total generation stays at the 2017 level*".
+- **Theory:** data–ink ratio and the removal of non-data ink (Tufte); progressive disclosure and details on demand (Shneiderman); recognition over recall for controls, with instructions available on request (Nielsen heuristics 6 and 10). Accessible names (`aria-label`) keep the full interaction description for screen readers, so removing visible hints does not remove information for assistive technology.
+- **Alternatives considered:**
+  - A first-run tour: rejected, because it is modal and gets in the way at every screen share.
+  - Hover-only `title` tooltips: rejected, because they are invisible on touch and keyboard (D48).
+
+## Explanations removed from UI (for report)
+
+The text below was removed from the interface in D54. It is kept verbatim (with example values for Germany, 2017) for use in the report and presentation.
+
+### Header and comparison bar
+- Empty comparison: "none yet: shift-click the globe or use '+ compare' in search".
+
+### Globe (World overview)
+- Hint under the title: "Click: advise · Shift-click: compare · drag, scroll".
+- Tooltip footer: "Click to advise · shift-click to compare" and "In comparison · shift-click to remove" (the status "Country being advised" / "In comparison" remains).
+
+### Country view (plant map)
+- Empty state: "Select the country you are advising: click it on the globe or search for it by name or ISO code. Its power plants will appear here, coloured by fuel and sized by capacity."
+- Header stats removed: **Plants** (count; now in the Coverage ⓘ) and **Fossil capacity** (share of capacity; per-fuel shares are in the fuel legend).
+- Coverage sentence: "Plants in this database account for 74% of Germany's 2017 electricity generation (above 100%: WRI estimates and OWID totals disagree; read as approximate)." Now a stat with an ⓘ.
+- Map caption hint: "Click a plant: basket · scroll: zoom · drag: pan · keys: arrows, +/−, 0, N/P, Enter".
+- Presentation, empty basket: "The basket is empty: exit presentation and click plants to add them."
+- Basket summary, empty: "click plants to add".
+- No plants: "No power plants are recorded for {country} in the Global Power Plant Database. That does not mean it has none: the database is incomplete for many smaller countries and territories."
+- Few plants: "Only {n} plants recorded for {country}. The map is likely incomplete."
+- Fuel legend channel: "colour · click to filter".
+- Size legend: "Scaled to Germany's largest plant (3,430 MW): compare sizes within this country only. Plants under 11 MW are drawn at the minimum size (50% of plants)." The legend title now says "circle area, this country's scale".
+- Age legend: "Age is unknown for 24% of this country's capacity. Those plants are kept in every total and never treated as new."
+- Resource legend:
+  - "Scaled to this country's range. PV output of a standard fixed-tilt system. Source: Global Solar Atlas 2.0 (Solargis / World Bank, ESMAP)."
+  - "Capacity factor of an IEC class 2 turbine at 100 m. Source: Global Wind Atlas 4.0 (DTU / World Bank, ESMAP)."
+  - "No data for x% of the land (the atlas stops at 65°N)."
+  - "Potential land (Potential tab): …"
+  - "New build in the plan: …"
+- Presentation legend: "Ring = proposed for phase-out; other plants faded."
+- "About the data" is renamed "Method & sources" (still collapsed; content unchanged).
+
+### Analysis panel
+- Empty state: "Select the country you are advising to compare its plants, compare it with other countries and plan a phase-out."
+
+### Plants tab
+- Encoding legend: "Colour = fuel (legend beside the map) · hollow = commissioning year unknown". The same encoding is explained by the map's legends.
+- Brush hint: "or drag in the plot to brush a group (the map shows it); click a point to add it to the basket."
+- CF legend: "× outside 0–100% (data error)".
+- Table: "Showing the first 200 of N plants in this order. Brush or sort to see others."
+- Table: "E = capacity factor based on WRI's estimated generation · ⚠ = impossible value (outside 0–100%), shown as recorded."
+- Plant tooltip: "Impossible value: likely a reporting error in the source (shown as recorded)." and "Click to add to the phase-out basket" / "In the phase-out basket · click to remove".
+
+### Potential tab
+- Hint: "Estimates under the assumptions below, not forecasts." The headline now says "as estimated with the land assumptions below".
+- Note under the bars: "*OWID does not split wind, so all current wind is on the onshore row." Now an ⓘ.
+- Assumptions heading: "the ceiling, best land first · new build is set in the Phase-out plan".
+- Headline when generation exceeds the estimate: "… raise the usable land below. No new {solar} can be added in the plan until it does."
+- "Method, sources and simplifications" is renamed "Method & sources" (still collapsed; content unchanged).
+
+### Countries tab
+- Hint: "Advised country (marked) and comparison set." / "Add comparison countries: shift-click the globe or '+ compare' in search."
+- Small multiples note: "Same y-axis (0–100%) in every panel. Vertical line: the year shown in the bars above."
+
+### Phase-out plan tab
+- Intro: "Impact of the N plants in the phase-out basket for Germany." / "The basket for Germany is empty. Click plants on the map or in the plant comparison to add them."
+- Data notes, shortened to items: "N plants without 2017 generation data (not in the GWh total)."; "⚠ N plants with an impossible capacity factor (counted as recorded)."; "N non-fossil plants in the basket (counted in MW, not in fossil shares)."
+- New-build heading: "best land first, within the potential (Potential tab)"; result notes "(capped at the remaining potential)" and "no remaining potential at these assumptions".
+- Mix chart: "Open dot = 2017, filled dot = after the plan. Assumes total generation stays at the 2017 level: new renewables replace the basket first, any surplus displaces other fossil generation, any shortfall ('not replaced') must come from imports, remaining plants, storage or lower demand." Replaced by a key and an ⓘ.
+- Energy balance title: "Energy balance check, not a firm replacement plan". Hover text: "Annual energy only. Solar and wind vary by hour and season, while fossil plants can run on demand, so replacing them also needs storage, grid capacity and backup. Equal TWh per year is a necessary check, not proof that the replacement works." Now an ⓘ.
+- Energy balance note: "The plan adds no new solar or wind (set new build above), so nothing replaces the basket yet." / "Add plants to the basket to compare."
+- System balance: "Net imports: bar to the right of 0 = net importer, hatched bar to the left = net exporter."
+- Coverage paragraph: "Plants in this database account for 74% of Germany's 2017 electricity generation (X of Y TWh). Reported values alone cover 41%; the rest is WRI's estimate. Above 100%: WRI estimates and OWID totals do not fully agree, so read shares as approximate." Now a stat line.

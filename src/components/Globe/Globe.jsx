@@ -164,7 +164,6 @@ export default function Globe() {
     <section className="panel globe-panel" aria-labelledby="globe-title">
       <header className="panel-header">
         <h2 id="globe-title" className="panel-title">World overview</h2>
-        <p className="panel-hint">Click: advise · Shift-click: compare · drag, scroll</p>
       </header>
       <div className="globe-wrap" ref={wrapRef}>
         <canvas
@@ -220,7 +219,7 @@ export default function Globe() {
           <li><span className="outline-swatch is-main" aria-hidden="true" />Country being advised</li>
           <li><span className="outline-swatch is-compare" aria-hidden="true" />Comparison</li>
         </ul>
-        <p className="legend-note globe-source">Source: Our World in Data, from Ember and the Energy Institute.</p>
+        <p className="legend-note globe-source">Source: Our World in Data (Ember, Energy Institute)</p>
       </div>
 
       <p className="sr-only" aria-live="polite">{announce}</p>
@@ -238,13 +237,9 @@ export default function Globe() {
           ) : (
             <TooltipRow label="Power plants" muted>none in database</TooltipRow>
           )}
-          <div className="tooltip-note">
-            {hovered.iso3 === state.main
-              ? 'Country being advised'
-              : state.comparison.includes(hovered.iso3)
-                ? 'In comparison · shift-click to remove'
-                : 'Click to advise · shift-click to compare'}
-          </div>
+          {(hovered.iso3 === state.main || state.comparison.includes(hovered.iso3)) && (
+            <div className="tooltip-note">{hovered.iso3 === state.main ? 'Country being advised' : 'In comparison'}</div>
+          )}
         </Tooltip>
       )}
     </section>

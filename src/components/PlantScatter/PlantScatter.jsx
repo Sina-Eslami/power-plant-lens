@@ -353,9 +353,7 @@ function ScatterPanel({ iso3, state, actions }) {
                 </button>
                 <button type="button" className="link-button" onClick={() => actions.setBrushed(null)}>clear brush</button>
               </>
-            ) : (
-              <span className="muted">or drag in the plot to brush a group (the map shows it); click a point to add it to the basket.</span>
-            )}
+            ) : null}
           </div>
           <PlantTable
             plants={brushedPlants ?? plants.filter((p) => !hidden.has(p.group))}
@@ -375,9 +373,7 @@ function ScatterPanel({ iso3, state, actions }) {
 function EncodingLegend({ colorEnc, sizeEnc, usesCf }) {
   return (
     <div className="enc-legend">
-      {colorEnc.kind === 'fuel' ? (
-        <span>Colour = fuel (legend beside the map) · hollow = commissioning year unknown</span>
-      ) : (
+      {colorEnc.kind === 'fuel' ? null : (
         <span className="enc-ramp">
           <span>Colour = {colorEnc.attr.short}</span>
           <span className="cf-ramp-wrap">
@@ -393,7 +389,7 @@ function EncodingLegend({ colorEnc, sizeEnc, usesCf }) {
       {usesCf && (
         <span>
           <span className="cf-shape is-circle" aria-hidden="true" /> reported <span className="cf-shape is-square" aria-hidden="true" /> estimated{' '}
-          <span aria-hidden="true">×</span> outside 0–100% (data error)
+          <span aria-hidden="true">×</span> outside 0–100%
         </span>
       )}
     </div>

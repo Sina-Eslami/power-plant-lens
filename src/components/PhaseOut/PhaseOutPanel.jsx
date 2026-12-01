@@ -28,6 +28,7 @@ import { FUEL_BY_KEY } from '../../data/fuel.js';
 import { generation2017, plantAge } from '../../data/derive.js';
 import { coverage, summarizeBasket, systemBalance } from '../../data/basket.js';
 import { formatInt, formatMw, formatPct, formatTwh, plural } from '../../lib/format.js';
+import Info from '../Info/Info.jsx';
 import './PhaseOut.css';
 
 const pct = (v) => (v == null ? '–' : v > 0 && v < 0.005 ? '<1%' : formatPct(v));
@@ -80,12 +81,10 @@ function PhaseOut({ iso3, presenting }) {
 
   return (
     <div className={presenting ? 'phaseout is-presenting' : 'phaseout'}>
-      {!presenting && (
+      {!presenting && (!summary.count || elsewhere > 0) && (
         <p className="phaseout-intro">
-          {summary.count
-            ? <>Impact of the <strong>{plural(summary.count, 'plant')}</strong> in the phase-out basket for {country.name}.</>
-            : <>The basket for {country.name} is empty. Click plants on the map or in the plant comparison to add them.</>}
-          {elsewhere > 0 && <span className="muted"> ({plural(elsewhere, 'plant')} in other countries’ baskets.)</span>}
+          {!summary.count && 'No plants selected yet'}
+          {elsewhere > 0 && <span className="muted">{summary.count ? '' : ' · '}+{plural(elsewhere, 'plant')} in other countries</span>}
         </p>
       )}
 
@@ -138,9 +137,11 @@ function PhaseOut({ iso3, presenting }) {
       </dl>
       {(summary.gen.missing > 0 || summary.flagged > 0 || summary.nonFossilCount > 0) && (
         <p className="legend-note">
-          {summary.gen.missing > 0 && `${plural(summary.gen.missing, 'plant')} without 2017 generation data (not in the GWh total). `}
-          {summary.flagged > 0 && `⚠ ${plural(summary.flagged, 'plant')} with an impossible capacity factor (counted as recorded). `}
-          {summary.nonFossilCount > 0 && `${plural(summary.nonFossilCount, 'non-fossil plant')} in the basket (counted in MW, not in fossil shares).`}
+          {[
+            summary.gen.missing > 0 && `${plural(summary.gen.missing, 'plant')} without ${summary.year} data (not in TWh)`,
+            summary.flagged > 0 && `⚠ ${summary.flagged} outside 0–100% CF`,
+            summary.nonFossilCount > 0 && `${plural(summary.nonFossilCount, 'non-fossil plant')} (MW only)`,
+          ].filter(Boolean).join(' · ')}
         </p>
       )}
 
@@ -150,22 +151,23 @@ function PhaseOut({ iso3, presenting }) {
 
       {shares && (
         <section className="phaseout-section">
-          <h3 className="legend-title">Electricity mix before → after the plan <span className="legend-channel">{REFERENCE_YEAR}, share of generation</span></h3>
+          <h3 className="legend-title">
+            Electricity mix before → after <span className="legend-channel">share of generation</span>
+            <Info label="Assumptions behind the mix after the plan">
+              Total generation stays at the {REFERENCE_YEAR} level; new renewables replace the basket first, any surplus replaces other fossil generation.
+              A shortfall (“not replaced”) must come from imports, remaining plants, storage or lower demand.
+            </Info>
+          </h3>
           <ShareShift shares={shares} name={country.name} />
         </section>
       )}
 
       <section className="phaseout-section">
         <h3 className="legend-title">
-          Energy balance check, not a firm replacement plan{' '}
-          <span
-            className="info"
-            tabIndex={0}
-            title="Annual energy only. Solar and wind vary by hour and season, while fossil plants can run on demand, so replacing them also needs storage, grid capacity and backup. Equal TWh per year is a necessary check, not proof that the replacement works."
-            aria-label="Why this is not a replacement plan: annual energy only; solar and wind vary by hour and season, so storage, grid and backup matter."
-          >
-            ⓘ
-          </span>
+          Energy balance <span className="legend-channel">annual TWh</span>
+          <Info label="Why this is not a replacement plan">
+            Annual energy only: solar and wind vary by hour and season, so replacing fossil plants also needs storage, grid capacity and backup. Equal TWh per year is a necessary check, not proof.
+          </Info>
         </h3>
         <BalanceCheck
           basket={summary.gen}
@@ -187,16 +189,13 @@ function PhaseOut({ iso3, presenting }) {
 
       {/* In presentation the coverage figure is in the country header ("Coverage 2017"). */}
       {!presenting && <section className="phaseout-section coverage-indicator" aria-live="polite">
-        <h3 className="legend-title">Database coverage</h3>
+        <h3 className="legend-title">Database coverage <span className="legend-channel">{summary.year} generation</span></h3>
         {cov ? (
           <p>
-            Plants in this database account for <strong>{pct(cov.ratio)}</strong> of {country.name}’s {summary.year} electricity generation (
-            {formatTwh(cov.reported * 1000 + cov.estimated * 1000)} of {formatTwh(cov.national * 1000)}). Reported values alone cover{' '}
-            {pct(cov.reportedRatio)}; the rest is WRI’s estimate.
-            {cov.ratio > 1.05 && ' Above 100%: WRI estimates and OWID totals do not fully agree, so read shares as approximate.'}
+            <strong>{pct(cov.ratio)}</strong> ({formatTwh(cov.reported * 1000 + cov.estimated * 1000)} of {formatTwh(cov.national * 1000)}) · reported only {pct(cov.reportedRatio)}
           </p>
         ) : (
-          <p className="legend-note">Coverage cannot be computed (no plant generation or no OWID generation for {summary.year}).</p>
+          <p className="legend-note">Not available</p>
         )}
       </section>}
 
@@ -339,7 +338,7 @@ function BalanceChart({ balance, basketTwh, note = true }) {
           </pattern>
         </defs>
       </svg>
-      {note && <p className="legend-note">Net imports: bar to the right of 0 = net importer, hatched bar to the left = net exporter.</p>}
+      {note && <p className="legend-note">Net imports: right of 0 = importer · hatched left = exporter</p>}
     </div>
   );
 }
@@ -417,15 +416,11 @@ function BalanceCheck({ basket, newBuild, demand, year }) {
         </defs>
       </svg>
       <p className="legend-note">
-        {renew === 0
-          ? 'The plan adds no new solar or wind (set new build above), so nothing replaces the basket yet.'
-          : basketTwh > 0
-            ? renew >= basketTwh
-              ? `The plan’s new solar + wind would produce ${fmtX(renew / basketTwh)} the basket’s ${year} generation in a year.`
-              : `The plan’s new solar + wind would replace ${formatPct(renew / basketTwh)} of the basket’s ${year} generation.`
-            : 'Add plants to the basket to compare.'}{' '}
-        {renew > 0 && `New: solar ${formatInt(solar)} · onshore wind ${formatInt(wind)} · offshore ${formatInt(off)} TWh. `}
-        Basket: solid = reported, hatched = estimated.
+        {renew > 0 && basketTwh > 0 && (renew >= basketTwh
+          ? `New solar + wind = ${fmtX(renew / basketTwh)} the basket’s ${year} generation · `
+          : `New solar + wind replaces ${formatPct(renew / basketTwh)} of the basket’s ${year} generation · `)}
+        {renew > 0 && `solar ${formatInt(solar)} · onshore ${formatInt(wind)} · offshore ${formatInt(off)} TWh · `}
+        Basket: solid = reported, hatched = estimated
       </p>
     </div>
   );
@@ -447,7 +442,7 @@ function NewBuildControls({ country, renewables, potential, newBuild, nb, action
   ];
   return (
     <section className="phaseout-section new-build" aria-label="New renewables in the plan">
-      <h3 className="legend-title">New renewables in the plan <span className="legend-channel">best land first, within the potential (Potential tab)</span></h3>
+      <h3 className="legend-title">New renewables in the plan</h3>
       {rows.map((r) => {
         const on = nb[r.key] > 0;
         const unavailable = r.max <= 0 || (r.rem != null && r.rem <= 0);
@@ -475,9 +470,9 @@ function NewBuildControls({ country, renewables, potential, newBuild, nb, action
             )}
             <span className="nb-result">
               {on
-                ? <>{r.unit === 'km²' ? `${formatInt(r.res.gw)} GW → ` : ''}<strong>{r.res.twh.toFixed(1)} TWh/yr</strong>{r.res.capped ? ' (capped at the remaining potential)' : ''}</>
+                ? <>{r.unit === 'km²' ? `${formatInt(r.res.gw)} GW → ` : ''}<strong>{r.res.twh.toFixed(1)} TWh/yr</strong>{r.res.capped ? ' (capped at potential)' : ''}</>
                 : unavailable
-                  ? r.key === 'offshore' && !country.offshore ? 'no offshore potential' : 'no remaining potential at these assumptions'
+                  ? r.key === 'offshore' && !country.offshore ? 'no offshore potential' : 'no remaining potential'
                   : ''}
             </span>
           </div>
@@ -526,13 +521,12 @@ function ShareShift({ shares, name }) {
   return (
     <div ref={ref} className="balance-chart">
       <p className="shift-lede">
-        Renewables: <strong>{b}%</strong> of {name}’s electricity in {REFERENCE_YEAR} → <strong>{a}%</strong> after the plan
+        Renewables: <strong>{b}%</strong> of {name}’s electricity in {REFERENCE_YEAR} → <strong>{a}%</strong> after the plan, if total generation stays at the {REFERENCE_YEAR} level
         {shares.shortfallTwh > 0.05 && <>; <strong>{shares.shortfallTwh.toFixed(1)} TWh</strong> of the basket’s generation is not replaced by new renewables</>}.
       </p>
       <svg ref={svgRef} role="img" aria-label={`Renewables ${b}% before, ${a}% after; fossil ${Math.round(shares.before.fossil * 100)}% before, ${Math.round(shares.after.fossil * 100)}% after.`} />
-      <p className="legend-note">
-        Open dot = {REFERENCE_YEAR}, filled dot = after the plan. Assumes total generation stays at the {REFERENCE_YEAR} level: new renewables replace the basket first, any
-        surplus displaces other fossil generation, any shortfall (“not replaced”) must come from imports, remaining plants, storage or lower demand.
+      <p className="legend-note shift-key">
+        <span className="dot-open" aria-hidden="true" /> {REFERENCE_YEAR} <span className="dot-filled" aria-hidden="true" /> after the plan
       </p>
     </div>
   );
