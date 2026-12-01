@@ -47,23 +47,16 @@ export const FUEL_PALETTE = {
 export const SEQ_RAMP = ['#ebe3d3', '#d2c2a5', '#ae987a', '#857055', '#574934'];
 
 /**
- * Resource background (solar PVOUT / wind CF) under the plant map: 6 classes
- * of a LOW-CHROMA slate ramp, light = low, dark = high (L* ≈ 96 → 55).
- * Deliberately quiet: it is context under the plants, so it must not compete
- * with, or be mistaken for, any fuel hue (it is greyer than wind's sky blue
- * and hydro's blue), the warm-grey fossil-share ramp, or the indigo accent.
+ * Resource backgrounds under the plant map (solar PVOUT, wind CF): 6 classes
+ * each, light = low, dark = high, in hues NO fuel uses (DESIGN_LOG D55):
+ *   wind   grey → muted teal-grey   (HCL h 195, C ≤ 14, L* 97 → 68)
+ *   solar  grey → muted purple-grey (HCL h 305, C ≤ 20, L* 97 → 70)
+ * Light tints only, so the saturated, stroked plant symbols stay the strongest
+ * marks: the background is context, not the message. Earlier versions used a
+ * yellow–orange–red solar ramp (D45), which hid solar, gas and oil plants.
  */
-export const RESOURCE_RAMP = ['#f2f4f6', '#dde3e8', '#c5cfd7', '#a9b6c2', '#8c9cab', '#6f8294'];
-
-/**
- * Solar resource: yellow → orange → red (team feedback: the conventional
- * "sunshine" palette is recognised instantly). Sequential, single direction of
- * lightness (L* ≈ 96 → 57) so it still reads as ordered. Kept light and
- * slightly desaturated because it sits UNDER the fuel-coloured plants; solar
- * (yellow), gas (orange) and oil (vermillion) plants stay distinguishable by
- * their full saturation and dark hairline stroke (see DESIGN_LOG D45).
- */
-export const SOLAR_RAMP = ['#fff6d5', '#fde6a6', '#f9cd7c', '#f2ab5f', '#e5844e', '#cf5f45'];
+export const RESOURCE_RAMP = ['#f2f8f7', '#dce8e8', '#c7d9d8', '#b2cac9', '#9cbcba', '#87adac'];
+export const SOLAR_RAMP = ['#f8f6fa', '#eae5f0', '#ddd5e6', '#d0c4dc', '#c2b4d3', '#b5a5c9'];
 export const RESOURCE_RAMPS = { solar: SOLAR_RAMP, wind: RESOURCE_RAMP };
 
 /** Mirror the data colours to CSS custom properties (called once in main.jsx). */

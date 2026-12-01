@@ -394,6 +394,21 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
   - A first-run tour: rejected, because it is modal and gets in the way at every screen share.
   - Hover-only `title` tooltips: rejected, because they are invisible on touch and keyboard (D48).
 
+### D55. Resource backgrounds in hues no fuel uses (supersedes D45)
+- **Problem found in review:** the yellow–orange–red solar ramp (D45) shares hues with solar (yellow), gas (orange) and oil (vermillion) plants, so solar plants disappeared into the yellow areas and gas plants into the orange ones. The slate wind ramp came close to the wind (sky blue) and hydro (blue) plants.
+- **Decision:** both backgrounds use a muted single-hue sequential ramp in a hue no fuel uses, light tints only (6 classes):
+  - Solar: grey → purple-grey (HCL h 305, C ≤ 20, L* 97 → 70).
+  - Wind: grey → teal-grey (h 195, C ≤ 14, L* 97 → 68).
+  - Chroma stays far below the fuel colours (Okabe–Ito), and the darkest class is lighter than every fuel except solar yellow, which keeps its dark stroke.
+  - The potential-land hatch stays in the dark indigo accent, which contrasts with both ramps.
+- **Check:** Germany with the solar and wind layers, with and without a deuteranopia simulation (Machado et al. 2009 matrix as an SVG filter). Every fuel stays separable from the background; the plants remain the strongest marks.
+- **Theory:** colour is reserved for data, and each hue means one thing (fuel). Luminance carries the ordered resource value. A background is context, so it must have the lowest contrast on the map (Munzner: figure–ground, channel salience).
+- **Alternatives:** the conventional YlOrRd "sunshine" ramp (recognisable, but it collides with three fuels); a grey-only ramp (safe, but solar and wind look identical).
+
+### D56. Background on → "Fossil only" by default
+- **Decision:** turning a resource background on switches the plant filter to *Fossil only*: about 1,300 plants on a heatmap is overplotting, and old fossil plants against good locations is the comparison the layer exists for (T3). The user can change the filter; turning the background off restores the filter they had before.
+- **Theory:** reduce overplotting by filtering (Munzner: reduce, filter); a sensible default for the task, which the user can always override.
+
 ## Explanations removed from UI (for report)
 
 The text below was removed from the interface in D54. It is kept verbatim (with example values for Germany, 2017) for use in the report and presentation.

@@ -33,6 +33,10 @@
  */
 import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
 import { DEFAULTS, NO_NEW_BUILD } from '../data/potential.js';
+import { FUEL_GROUPS } from '../data/fuel.js';
+
+/** With a resource background on, only fossil plants are shown by default (D56). */
+const NON_FOSSIL = FUEL_GROUPS.filter((g) => g.kind !== 'fossil').map((g) => g.key);
 
 const SelectionContext = createContext(null);
 
@@ -76,8 +80,16 @@ function reducer(state, action) {
       return { ...state, basket: state.basket.filter((b) => action.iso3 && b.iso3 !== action.iso3) };
     case 'setPresenting':
       return { ...state, presenting: action.on, hovered: null, hoveredPlant: null };
-    case 'setResourceLayer':
-      return state.resourceLayer === action.layer ? state : { ...state, resourceLayer: action.layer };
+    case 'setResourceLayer': {
+      if (state.resourceLayer === action.layer) return state;
+      const on = action.layer !== 'off';
+      const wasOn = state.resourceLayer !== 'off';
+      // Off → on: remember the filter and show fossil plants only (the comparison the layer exists for).
+      if (on && !wasOn) return { ...state, resourceLayer: action.layer, hiddenFuelsBeforeLayer: state.hiddenFuels, hiddenFuels: NON_FOSSIL };
+      // On → off: restore the filter the user had before.
+      if (!on && wasOn) return { ...state, resourceLayer: 'off', hiddenFuels: state.hiddenFuelsBeforeLayer ?? [], hiddenFuelsBeforeLayer: null };
+      return { ...state, resourceLayer: action.layer };
+    }
     case 'setAssumption':
       return { ...state, assumptions: { ...state.assumptions, [action.group]: { ...state.assumptions[action.group], [action.key]: action.value } } };
     case 'setNewBuild':
