@@ -10,6 +10,12 @@
  *   SVG     the country outline again, so it stays visible over the background
  *   canvas  the plants (see plantLayer.js for why canvas).
  *
+ * COUNTRIES (main box, D67): the map replaces the separate globe. It zooms out
+ * to the whole world; hovering another country shows its name, click advises
+ * it, shift-click adds or removes it from the comparison (dashed accent
+ * outline, as on the globe). Plants always take precedence over countries.
+ * "Recentre" returns to the advised country.
+ *
  * PROJECTION: azimuthal equal-area centred on the part, fitted to its
  * polygons AND its plants with projection.fitExtent. Equal-area keeps plant
  * density truthful (no inflated high latitudes as in Web Mercator), and centring
@@ -23,10 +29,18 @@ import { R_MAX, fuelColor } from './encoding.js';
 import { drawPlants, plantAt, projectPlants } from './plantLayer.js';
 import { codeToValue, decodeResource, drawLayer, paint, sampleScreen } from './resourceLayer.js';
 
-const ZOOM_EXTENT = [1, 64];
+const MAX_ZOOM = 64;
 
-function fitProjection(part, width, height, pad) {
-  const projection = d3.geoAzimuthalEqualArea().rotate([-part.center[0], -part.center[1]]).clipAngle(90).precision(0.4);
+/** Zoomed out beyond the country view (k < 1), circles shrink with √k so the plants don't cover the neighbours. */
+function zoomedRadius(radius, k) {
+  if (k >= 1) return radius;
+  const s = Math.max(0.2, Math.sqrt(k));
+  return Object.assign((mw) => radius(mw) * s, radius);
+}
+
+function fitProjection(part, width, height, pad, world) {
+  // The main box shows the whole sphere when zoomed out (to pick comparison countries); insets only the near hemisphere.
+  const projection = d3.geoAzimuthalEqualArea().rotate([-part.center[0], -part.center[1]]).clipAngle(world ? 179.9 : 90).precision(0.4);
   const features = part.polygons.map((geometry) => ({ type: 'Feature', geometry }));
   if (part.plants.length) {
     features.push({ type: 'Feature', geometry: { type: 'MultiPoint', coordinates: part.plants.map((p) => [p.lon, p.lat]) } });
@@ -47,6 +61,7 @@ const PlantMap = forwardRef(function PlantMap(
     hiddenFuels, basketIds, hoveredId, brushedIds, labels = false,
     resource = null, // { record, ramp, classOf, inUse?, format } or null (only used on the interactive map)
     onHoverPlant, onClickPlant, onActivate, onAnnounce,
+    comparison = [], hoveredCountry = null, onHoverCountry, onClickCountry, recentreLabel = 'Recentre',
   },
   ref,
 ) {
@@ -63,7 +78,8 @@ const PlantMap = forwardRef(function PlantMap(
   const transformRef = useRef(d3.zoomIdentity);
   const stepRef = useRef(-1);
   const zoomRef = useRef(null);
-  const [zoomed, setZoomed] = useState(false); // shows the "Reset view" button
+  const [zoomed, setZoomed] = useState(false); // shows the "Recentre" button
+  const [overCountry, setOverCountry] = useState(false); // pointer cursor over a clickable country
   const colors = useMemo(() => {
     const t = readTokens(['color-plant-stroke', 'color-accent', 'color-ink', 'color-halo', 'color-hatch']);
     return { stroke: t['color-plant-stroke'], accent: t['color-accent'], ink: t['color-ink'], halo: t['color-halo'], hatch: t['color-hatch'] };
@@ -80,7 +96,7 @@ const PlantMap = forwardRef(function PlantMap(
   const hovered = hoveredId != null ? indexById.get(hoveredId) ?? null : null;
 
   const projection = useMemo(
-    () => (width && height ? fitProjection(part, width, height, interactive ? R_MAX * 0.6 + 8 : 8) : null),
+    () => (width && height ? fitProjection(part, width, height, interactive ? R_MAX * 0.6 + 8 : 8, interactive) : null),
     [part, width, height, interactive],
   );
 
@@ -89,9 +105,30 @@ const PlantMap = forwardRef(function PlantMap(
     const path = d3.geoPath(projection);
     return {
       neighbours: path({ type: 'FeatureCollection', features: neighbours }),
+      byId: interactive ? new Map(neighbours.map((f) => [f.id, path(f)])) : null,
       country: countryFeature ? path(countryFeature) : null,
+      sphere: path.bounds({ type: 'Sphere' }),
     };
-  }, [projection, neighbours, countryFeature]);
+  }, [projection, neighbours, countryFeature, interactive]);
+
+  // Country hit test: lon/lat bounding boxes first, then the exact polygon test.
+  const countryIndex = useMemo(
+    () => (interactive ? neighbours.map((f) => ({ id: f.id, feature: f, box: d3.geoBounds(f) })) : []),
+    [neighbours, interactive],
+  );
+  function countryAt(mx, my) {
+    if (!projection || !countryIndex.length) return null;
+    const ll = projection.invert(transformRef.current.invert([mx, my]));
+    if (!ll || !Number.isFinite(ll[0])) return null;
+    const [lon, lat] = ll;
+    for (const c of countryIndex) {
+      const [[w, s], [e, n]] = c.box;
+      if (lat < s || lat > n) continue;
+      if (w <= e ? lon < w || lon > e : lon < w && lon > e) continue; // box crossing the antimeridian
+      if (d3.geoContains(c.feature, ll)) return c.id;
+    }
+    return null;
+  }
 
   const projected = useMemo(() => (projection ? projectPlants(part.plants, projection) : null), [projection, part.plants]);
 
@@ -102,7 +139,7 @@ const PlantMap = forwardRef(function PlantMap(
       plants: part.plants,
       projected,
       transform: transformRef.current,
-      radius,
+      radius: zoomedRadius(radius, transformRef.current.k),
       color: fuelColor,
       width,
       height,
@@ -183,17 +220,27 @@ const PlantMap = forwardRef(function PlantMap(
   // impossible to click a plant while zoomed in.
   const drawRef = useRef(draw);
   drawRef.current = draw;
+  // Tooltips describe what is under the pointer; a zoom or pan moves the map under it, so clear them.
+  const clearHoverRef = useRef(() => {});
+  clearHoverRef.current = () => {
+    onHoverPlant?.(null);
+    onHoverCountry?.(null);
+  };
 
   // Zoom & pan (main box only). Reset ONLY when the map itself changes:
   // another country or area (projection) or a new box size.
   useEffect(() => {
     if (!interactive || !width) return undefined;
     const sel = d3.select(wrapRef.current);
+    // Zoom out as far as the whole sphere (to reach comparison countries), in as far as MAX_ZOOM.
+    const [[x0, y0], [x1, y1]] = paths?.sphere ?? [[0, 0], [width, height]];
+    const kMin = Math.min(1, 0.92 * Math.min(width / (x1 - x0), height / (y1 - y0)));
     const zoom = d3
       .zoom()
-      .scaleExtent(ZOOM_EXTENT)
+      .scaleExtent([kMin, MAX_ZOOM])
       .clickDistance(4) // a click with a tiny jitter still toggles the basket instead of counting as a pan
-      .translateExtent([[0, 0], [width, height]])
+      .translateExtent([[Math.min(0, x0), Math.min(0, y0)], [Math.max(width, x1), Math.max(height, y1)]])
+      .on('start', () => clearHoverRef.current())
       .on('zoom', (event) => {
         transformRef.current = event.transform;
         d3.select(gRef.current).attr('transform', event.transform);
@@ -209,7 +256,7 @@ const PlantMap = forwardRef(function PlantMap(
     sel.call(zoom).on('dblclick.zoom', null);
     sel.call(zoom.transform, d3.zoomIdentity);
     return () => sel.on('.zoom', null);
-  }, [interactive, width, height, projection]);
+  }, [interactive, width, height, projection]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const screenPos = (i) => {
     const t = transformRef.current;
@@ -223,12 +270,19 @@ const PlantMap = forwardRef(function PlantMap(
 
   function hitTest(e) {
     const rect = wrapRef.current.getBoundingClientRect();
-    return plantAt({ plants: part.plants, projected, transform: transformRef.current, radius, visible }, [e.clientX - rect.left, e.clientY - rect.top]);
+    return plantAt({ plants: part.plants, projected, transform: transformRef.current, radius: zoomedRadius(radius, transformRef.current.k), visible }, [e.clientX - rect.left, e.clientY - rect.top]);
   }
 
   function onPointerMove(e) {
     if (!projected || e.buttons) return; // no tooltips while panning
-    setHover(hitTest(e), e.clientX, e.clientY);
+    const i = hitTest(e);
+    setHover(i, e.clientX, e.clientY);
+    if (interactive && onHoverCountry) {
+      const rect = wrapRef.current.getBoundingClientRect();
+      const id = i == null ? countryAt(e.clientX - rect.left, e.clientY - rect.top) : null;
+      setOverCountry(id != null);
+      onHoverCountry(id, e.clientX, e.clientY);
+    }
     if (record && interactive) {
       const rect = wrapRef.current.getBoundingClientRect();
       setReadout(readValue(e.clientX - rect.left, e.clientY - rect.top));
@@ -239,7 +293,11 @@ const PlantMap = forwardRef(function PlantMap(
     if (!interactive) return onActivate?.();
     if (!projected) return;
     const i = hitTest(e);
-    if (i != null) onClickPlant?.(part.plants[i]);
+    if (i != null) return onClickPlant?.(part.plants[i]);
+    if (!onClickCountry) return;
+    const rect = wrapRef.current.getBoundingClientRect();
+    const id = countryAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (id != null) onClickCountry(id, e.shiftKey);
   }
 
   function onKeyDown(e) {
@@ -311,7 +369,10 @@ const PlantMap = forwardRef(function PlantMap(
       onPointerLeave={() => {
         setHover(null);
         setReadout(null);
+        setOverCountry(false);
+        onHoverCountry?.(null);
       }}
+      style={overCountry ? { cursor: 'pointer' } : undefined}
       onKeyDown={onKeyDown}
       onBlur={() => {
         stepRef.current = -1;
@@ -323,6 +384,12 @@ const PlantMap = forwardRef(function PlantMap(
         <svg width={width} height={height} aria-hidden="true" className="plant-map-base">
           <g ref={gRef}>
             <path d={paths.neighbours} className="map-neighbours" vectorEffect="non-scaling-stroke" />
+            {paths.byId && hoveredCountry && paths.byId.has(hoveredCountry) && !comparison.includes(hoveredCountry) && (
+              <path d={paths.byId.get(hoveredCountry)} className="map-neighbour-hover" vectorEffect="non-scaling-stroke" />
+            )}
+            {paths.byId && comparison.filter((id) => paths.byId.has(id)).map((id) => (
+              <path key={id} d={paths.byId.get(id)} className={id === hoveredCountry ? 'map-compare is-hovered' : 'map-compare'} vectorEffect="non-scaling-stroke" />
+            ))}
             {paths.country && <path d={paths.country} className="map-country" vectorEffect="non-scaling-stroke" />}
           </g>
         </svg>
@@ -351,7 +418,7 @@ const PlantMap = forwardRef(function PlantMap(
           }}
           onPointerDown={(e) => e.stopPropagation()} // don't start a pan
         >
-          Reset view
+          {recentreLabel}
         </button>
       )}
     </div>

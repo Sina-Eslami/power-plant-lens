@@ -31,6 +31,8 @@ import { REFERENCE_YEAR } from '../../data/derive.js';
 import { formatInt, formatLonLat, formatMw, formatPct, formatTwh, plural } from '../../lib/format.js';
 import PlantTooltip from '../PlantTooltip/PlantTooltip.jsx';
 import Info from '../Info/Info.jsx';
+import Tooltip, { TooltipRow } from '../Tooltip/Tooltip.jsx';
+import Globe from '../Globe/Globe.jsx';
 import PlantMap from './PlantMap.jsx';
 import { AgeLegend, FuelLegend, SizeLegend } from './Legends.jsx';
 import { computeParts } from './parts.js';
@@ -54,17 +56,8 @@ export default function CountryView() {
   return (
     <section className="panel country-panel" aria-labelledby="country-title">
       {/* Keyed by country: zoom, focus and tooltip state reset on every new selection. */}
-      {state.main ? <CountryDetail key={state.main} iso3={state.main} /> : <NoSelection />}
+      {state.main ? <CountryDetail key={state.main} iso3={state.main} /> : <Globe embedded />}
     </section>
-  );
-}
-
-function NoSelection() {
-  return (
-    <div className="country-empty">
-      <h2 id="country-title" className="panel-title">Country view</h2>
-      <p className="muted">No country selected yet</p>
-    </div>
   );
 }
 
@@ -88,6 +81,7 @@ function CountryDetail({ iso3 }) {
   const [focusKey, setFocusKey] = useState(null);
   const [tip, setTip] = useState(null);
   const [announce, setAnnounce] = useState('');
+  const [countryTip, setCountryTip] = useState(null); // { id, x, y } another country under the pointer
 
   // Size scale per advised country (Step 6, see encoding.js): area ∝ capacity for most plants.
   const countryMaxMw = useMemo(() => (plants.length ? Math.max(...plants.map((p) => p.mw)) : meta.maxPlantMw), [plants, meta.maxPlantMw]);
@@ -117,6 +111,31 @@ function CountryDetail({ iso3 }) {
     [actions, basketIds, iso3],
   );
   const inBasket = useMemo(() => plants.filter((p) => basketIds.has(p.id)), [plants, basketIds]);
+
+  // Other countries on the map (D67): hover = details + linked highlight, click = advise, shift-click = compare.
+  const onHoverCountry = useCallback(
+    (id, x, y) => {
+      setCountryTip(id ? { id, x, y } : null);
+      actions.setHovered(id ?? null);
+    },
+    [actions],
+  );
+  const onClickCountry = useCallback(
+    (id, shift) => {
+      const c = countryById.get(id);
+      if (!c) return;
+      if (shift) {
+        const removing = state.comparison.includes(id);
+        actions.toggleComparison(id);
+        setAnnounce(`${c.name} ${removing ? 'removed from' : 'added to'} the comparison set.`);
+      } else {
+        actions.setHovered(null);
+        actions.selectMain(id);
+      }
+    },
+    [actions, countryById, state.comparison],
+  );
+  const shareOf = (id) => owidValue(fossilShare.values[id], fossilShare.years, REFERENCE_YEAR);
   const basketElsewhere = state.basket.filter((b) => b.iso3 !== iso3).length;
   const activeLayer = LAYERS.find((l) => sameSet(l.hidden, state.hiddenFuels));
   const share2017 = owidValue(fossilShare.values[iso3], fossilShare.years, REFERENCE_YEAR);
@@ -272,6 +291,11 @@ function CountryDetail({ iso3 }) {
                   part={focused}
                   interactive
                   onClickPlant={presenting ? undefined : onClickPlant}
+                  comparison={state.comparison}
+                  hoveredCountry={state.hovered}
+                  onHoverCountry={presenting ? undefined : onHoverCountry}
+                  onClickCountry={presenting ? undefined : onClickCountry}
+                  recentreLabel={`Recentre on ${country.name}`}
                   ariaLabel={`Map of ${plural(focused.plants.length, 'power plant')} in ${country.name}, ${partLabel(focused)}. Arrow keys pan, plus and minus zoom, 0 resets, N and P step through plants from largest to smallest, Enter adds the current plant to the phase-out basket.`}
                   onAnnounce={setAnnounce}
                 />
@@ -305,6 +329,9 @@ function CountryDetail({ iso3 }) {
           {resource && <ResourceLegend resource={resource} />}
           <SizeLegend radius={radius} maxMw={countryMaxMw} />
           <AgeLegend country={country} />
+          {state.comparison.length > 0 && (
+            <p className="legend-note"><span className="compare-swatch" aria-hidden="true" /> Comparison country</p>
+          )}
           {presenting && inBasket.length > 0 && (
             <p className="legend-note"><span className="basket-dot inline" aria-hidden="true" /> Proposed for phase-out</p>
           )}
@@ -332,6 +359,18 @@ function CountryDetail({ iso3 }) {
 
       <p className="sr-only" aria-live="polite">{announce}</p>
       {tip && <PlantTooltip plant={tip.plant} x={tip.x} y={tip.y} inBasket={basketIds.has(tip.plant.id)} />}
+      {!tip && countryTip && countryById.get(countryTip.id) && (
+        <Tooltip x={countryTip.x} y={countryTip.y}>
+          <div className="tooltip-title">{countryById.get(countryTip.id).name}</div>
+          <TooltipRow label={`Fossil share ${REFERENCE_YEAR}`} muted={shareOf(countryTip.id) == null}>
+            {shareOf(countryTip.id) == null ? 'no data' : `${Math.round(shareOf(countryTip.id))}% of electricity`}
+          </TooltipRow>
+          <TooltipRow label="Power plants" muted={!countryById.get(countryTip.id).plants}>
+            {countryById.get(countryTip.id).plants ? formatInt(countryById.get(countryTip.id).plants) : 'none in database'}
+          </TooltipRow>
+          {state.comparison.includes(countryTip.id) && <div className="tooltip-note">In comparison</div>}
+        </Tooltip>
+      )}
     </>
   );
 }

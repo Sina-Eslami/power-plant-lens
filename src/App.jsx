@@ -2,12 +2,12 @@
  * App shell: page layout and the list of linked views.
  *
  * LAYOUT (fits one screen, no page scroll, from about 1100 × 620 px up):
- *   Exploration   globe (overview, select) | country plant map | analysis tabs
+ *   Exploration   map (globe → country plant map) | analysis tabs
  *                 (Plants / Countries / Phase-out plan)
  *   Presentation  country plant map with the basket highlighted | impact
- *                 KPIs + energy balance + potential summary (+ country
- *                 comparison when a comparison set was chosen) (M5, T2, D64)
- *   After a country is selected, the globe shrinks to a small inset (D63).
+ *                 KPIs + energy balance + potential summary (M5, T2, D64)
+ *   One map panel (D67): the globe is the landing view before a country is
+ *   chosen; after that the plant map, which also selects comparison countries.
  * Smaller screens fall back to one scrolling column.
  *
  * Adding a view later = write a self-contained component that reads/writes
@@ -17,10 +17,8 @@ import { useCallback, useEffect } from 'react';
 import { useData, useDataState } from './state/data.jsx';
 import { SelectionProvider, useSelection } from './state/selection.jsx';
 import CountrySearch from './components/CountrySearch/CountrySearch.jsx';
-import Globe from './components/Globe/Globe.jsx';
 import CountryView from './components/CountryView/CountryView.jsx';
 import ComparisonBar from './components/ComparisonBar/ComparisonBar.jsx';
-import CountryComparison from './components/CountryComparison/CountryComparison.jsx';
 import AnalysisPanel from './components/AnalysisPanel/AnalysisPanel.jsx';
 import PhaseOutPanel from './components/PhaseOut/PhaseOutPanel.jsx';
 import HowTo from './components/HowTo/HowTo.jsx';
@@ -67,7 +65,7 @@ function Shell() {
   }, [presenting, actions]);
 
   return (
-    <div className={presenting ? 'app is-presenting' : state.main ? 'app has-selection' : 'app'}>
+    <div className={presenting ? 'app is-presenting' : 'app'}>
       <header className="app-header">
         <div className="brand">
           <h1 className="app-title">Power Plant Lens</h1>
@@ -109,17 +107,10 @@ function Shell() {
               <PhaseOutPanel presenting />
               <h3 className="legend-title summary-subtitle">Renewable potential</h3>
               <PotentialView summary />
-              {state.comparison.length > 0 && (
-                <>
-                  <h3 className="legend-title summary-subtitle">Electricity mix compared</h3>
-                  <CountryComparison compact />
-                </>
-              )}
             </section>
           </>
         ) : (
           <>
-            <Globe />
             <CountryView />
             <AnalysisPanel />
           </>

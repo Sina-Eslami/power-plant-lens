@@ -449,12 +449,12 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Decision:** "☑ No new solar / onshore wind / offshore wind" (double negatives, checked by default) became "☐ Add new solar / onshore wind / offshore wind", off by default. When on, the amount (km² or GW) is set with a slider; generation comes from the Potential tab's settings, best land first, capped at the remaining potential (D46).
 - **Theory:** controls state the action they perform (Nielsen: match between system and the real world); negated labels raise the error rate.
 
-### D63. Globe shrinks to an inset after selection
+### D63. Globe shrinks to an inset after selection (superseded by D67)
 - **Decision:** before a country is selected, the globe takes a full column: it is the entry point (overview first). After selection it becomes a small inset (≈ 180 px). It stays interactive: click, shift-click, drag, zoom and keyboard all work. Its legend collapses to a thin 5-class strip (0–100%), the year slider and one ⓘ (encoding, outlines, source). The freed width goes to the map and the analysis panel (grid columns 0.42 : 1.9 : 1.35).
 - **Theory:** Shneiderman's mantra, "overview first, zoom and filter, then details on demand". Once the task moves to one country, the overview becomes context and should cost less space (focus + context).
 
 ### D64. Presentation mode shows the argument, not the tools
-- **Decision:** "Present" shows the country, the map with the basket highlighted and labelled, and a summary column with KPIs, the energy-balance chart with the renewables-share line, and the potential summary (assumption headlines and bullet chart). The country comparison appears only when a comparison set was chosen. All controls, ⓘ buttons and "Method & sources" are hidden. Remaining-capacity and system-balance charts stay in the exploration view.
+- **Decision:** "Present" shows the country, the map with the basket highlighted and labelled, and a summary column with KPIs, the energy-balance chart with the renewables-share line, and the potential summary (assumption headlines and bullet chart). The comparison set is named in the header ("Compared with …"); its mix chart stays in the Countries tab, so the summary fits one screen even with a comparison set. All controls, ⓘ buttons and "Method & sources" are hidden. Remaining-capacity and system-balance charts stay in the exploration view.
 - **Layout:** checked to fit without scrolling at 1440×900 and 1280×800. On short screens the KPIs go into one row.
 
 ### D65. Screen sizes
@@ -474,6 +474,22 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **How-to-use overlay:** updated for the background filter, "Add new …" toggles and ⓘ.
 - **Fresh clone:** following the README (no rasters, no Python), `npm install` and `npm run build` succeed, and all 241 resource layers are available.
 - **Year:** the Countries tab's 2017/2024 toggle is also removed (D58). The globe keeps its 2000–2024 year slider: it is the overview's trend control, not part of the 2017 analysis.
+
+### D67. One map: country selection and comparison on the plant map (supersedes D63)
+- **Request (team):** combine the globe with the map, so comparison countries are picked on the map and no separate globe panel is needed; add a recentre button.
+- **Decision:**
+  - The globe is the landing view inside the map panel until a country is chosen (overview first). After that the panel shows the country map, and the layout is two columns (map | analysis).
+  - The country map now zooms out to the whole world: the azimuthal equal-area projection shows the full sphere instead of one hemisphere, and the minimum zoom fits the sphere.
+  - Other countries have visible borders. Hover shows name, fossil share 2017 and plant count, and outlines the country (linked with the comparison chips and the Countries tab through the shared `hovered` state).
+  - **Shift-click** adds or removes a comparison country (dashed accent outline and soft fill, as on the globe, with a legend item). **Click** advises it (the same rule as on the globe). Plants always take precedence over countries for clicks.
+  - **"Recentre on {country}"** appears as soon as the view has moved (key `0` does the same).
+  - Zoomed out beyond the country view, plant circles shrink with √k so they don't cover the neighbours. Tooltips clear when a zoom starts.
+  - Presentation mode: no country interaction.
+- **Hit testing:** pointer → zoom transform → `projection.invert` → lon/lat; candidates by lon/lat bounding box, then `d3.geoContains`. No extra DOM for 240 country paths.
+- **Theory:** one spatial view instead of two juxtaposed ones saves a third of the screen width for the map and the analysis panel. Selection stays in context (the comparison countries are seen next to the advised one), and navigation is zoom-and-filter in one frame, with Recentre as the way back to the focus (Munzner: navigate, reduce juxtaposition).
+- **Trade-offs:**
+  - The fossil-share choropleth is shown only on the landing globe; on the map the fossil share is in the hover details and in the Countries tab. Shading neighbours would compete with the plants and the resource layer.
+  - Far from the advised country the azimuthal projection distorts strongly, but it is only used to reach a country, not to read it.
 
 ## Explanations removed from UI (for report)
 
@@ -529,7 +545,7 @@ The text below was removed from the interface in D54. It is kept verbatim (with 
 - "Method, sources and simplifications" is renamed "Method & sources" (still collapsed; content unchanged).
 
 ### Presentation mode
-- Panels no longer shown when presenting (still in exploration): remaining capacity by fuel, system balance, and the country comparison when no comparison set was chosen (D64).
+- Panels no longer shown when presenting (still in exploration): remaining capacity by fuel, system balance, and the country comparison mix chart (D64).
 
 ### Countries tab
 - Hint: "Advised country (marked) and comparison set." / "Add comparison countries: shift-click the globe or '+ compare' in search."

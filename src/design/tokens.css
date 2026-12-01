@@ -49,7 +49,7 @@
   /* Maps: country view */
   --color-map-water: #f7f8f9;
   --color-map-neighbour: #efede8;
-  --color-map-neighbour-edge: #dcd9d2;
+  --color-map-neighbour-edge: #c4c0b7; /* visible borders: countries are clickable on the map (D67) */
   --color-map-focus: #e2ded5;
   --color-map-focus-edge: #a39e93;
   --color-plant-stroke: rgba(20, 20, 24, 0.55);

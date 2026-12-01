@@ -11,15 +11,16 @@ const SECTIONS = [
   {
     title: 'Countries',
     items: [
-      ['Advise a country', 'click it on the globe, or search by name or ISO code'],
-      ['Compare', 'shift-click on the globe, or “+ compare” in search; remove with × on its chip'],
-      ['Globe', 'drag to rotate, scroll to zoom; the slider changes the year'],
+      ['Advise a country', 'click it on the globe (start) or on the map, or search by name or ISO code'],
+      ['Compare', 'shift-click a country on the map (zoom out to reach it), or “+ compare” in search; remove with × on its chip'],
+      ['Recentre', '“Recentre on …” returns the map to the advised country'],
+      ['Globe', 'shown until a country is chosen: drag to rotate, scroll to zoom; the slider changes the year'],
     ],
   },
   {
     title: 'Plant map',
     items: [
-      ['Zoom and pan', 'scroll and drag'],
+      ['Zoom and pan', 'scroll and drag; zoom out to see other countries (hover for their fossil share)'],
       ['Phase-out basket', 'click a plant to add or remove it'],
       ['Filter fuels', 'click a fuel in the legend, or use Fossil / Renewables'],
       ['Other areas', 'click a small inset map to show it in the main map'],
@@ -40,7 +41,7 @@ const SECTIONS = [
     title: 'Keyboard',
     items: [
       ['Globe', 'arrows rotate · +/− zoom · Enter advises the centre country · Shift+Enter compares it'],
-      ['Map', 'arrows pan · +/− zoom · 0 resets · N/P step through plants · Enter adds to the basket'],
+      ['Map', 'arrows pan · +/− zoom · 0 recentres · N/P step through plants · Enter adds to the basket'],
       ['Tabs', 'arrow keys switch tabs; Tab moves between controls'],
       ['Esc', 'closes this panel, or leaves presentation mode'],
     ],
