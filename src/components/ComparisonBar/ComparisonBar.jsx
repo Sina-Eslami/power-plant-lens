@@ -38,6 +38,16 @@ export default function ComparisonBar() {
           </li>
         ))}
       </ul>
+      {state.comparison.length === 1 && (
+        <button
+          type="button"
+          className={state.compareMaps ? 'compare-maps-button is-on' : 'compare-maps-button'}
+          aria-pressed={state.compareMaps}
+          onClick={() => actions.setCompareMaps(!state.compareMaps)}
+        >
+          Compare maps
+        </button>
+      )}
       {state.comparison.length > 1 && (
         <button type="button" className="link-button" onClick={actions.clearComparison}>
           Clear all

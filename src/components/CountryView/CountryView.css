@@ -317,3 +317,13 @@ details.coverage[open] summary { margin-bottom: var(--space-2); }
 .placement-panel .chip-button.is-primary { color: var(--color-surface); background: var(--color-accent); border-color: var(--color-accent); }
 .placement-panel .chip-button.is-primary:disabled { color: var(--color-ink-subtle); background: var(--color-bg); border-color: var(--color-rule); cursor: not-allowed; }
 .legend-diamond { display: inline-block; width: 8px; height: 8px; margin: 0 6px 0 2px; transform: rotate(45deg); background: var(--color-surface); box-shadow: 0 0 0 1.5px var(--color-ink); }
+
+/* Compare maps (D71): narrower legends so both maps keep room; clear role labels. */
+.eyebrow.is-compare { color: var(--color-ink-muted); }
+.country-panel.is-compare { border-style: dashed; border-color: var(--color-accent); }
+@media (min-width: 1100px) {
+  .app.is-comparing .country-body { grid-template-columns: minmax(0, 1fr) 172px; gap: var(--space-2); }
+  .app.is-comparing .fuel-legend { font-size: 11px; }
+  .app.is-comparing .fuel-legend td:nth-child(2) { display: none; }
+  .app.is-comparing .country-stats { gap: var(--space-2); }
+}

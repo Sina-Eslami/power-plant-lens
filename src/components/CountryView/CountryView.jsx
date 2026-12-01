@@ -42,6 +42,7 @@ import { TECH_BY_KEY } from '../../data/plan.js';
 import './CountryView.css';
 
 const FEW_PLANTS = 10;
+const NONE = [];
 
 /** Layer presets = sets of hidden fuel groups (the same state the legend toggles). */
 const keysWhere = (pred) => FUEL_GROUPS.filter(pred).map((g) => g.key);
@@ -52,12 +53,28 @@ const LAYERS = [
 ];
 const sameSet = (a, b) => a.length === b.length && a.every((k) => b.includes(k));
 
-export default function CountryView() {
+/**
+ * role 'main'    the advised country (all editing: retire, place, compare-select)
+ * role 'compare' "Compare maps" (D71): the one comparison country's map, read-only
+ *                (hover details, own pan/zoom, the shared fuel filter and resource
+ *                layer). Both maps then share one size scale and one resource
+ *                colour scale, so the same circle or shade means the same in both.
+ */
+export function useComparing() {
   const { state } = useSelection();
+  return state.compareMaps && state.comparison.length === 1 && !!state.main && !state.presenting;
+}
+
+export default function CountryView({ role = 'main' }) {
+  const { state } = useSelection();
+  const comparing = useComparing();
+  const iso3 = role === 'compare' ? (comparing ? state.comparison[0] : null) : state.main;
+  const other = comparing ? (role === 'compare' ? state.main : state.comparison[0]) : null;
+  if (role === 'compare' && !iso3) return null;
   return (
-    <section className="panel country-panel" aria-labelledby="country-title">
+    <section className={role === 'compare' ? 'panel country-panel is-compare' : 'panel country-panel'} aria-labelledby={role === 'compare' ? 'country-title-compare' : 'country-title'}>
       {/* Keyed by country: zoom, focus and tooltip state reset on every new selection. */}
-      {state.main ? <CountryDetail key={state.main} iso3={state.main} /> : <Globe embedded />}
+      {iso3 ? <CountryDetail key={iso3} iso3={iso3} role={role} other={other} /> : <Globe embedded />}
     </section>
   );
 }
@@ -71,7 +88,7 @@ function partLabel(part) {
   return part.isMain ? partKind(part) : `${partKind(part)} · ${formatLonLat(part.center)}`;
 }
 
-function CountryDetail({ iso3 }) {
+function CountryDetail({ iso3, role = 'main', other = null }) {
   const { countryById, featureById, globeFeatures, meta, fossilShare } = useData();
   const { state, actions } = useSelection();
   const country = countryById.get(iso3);
@@ -83,11 +100,19 @@ function CountryDetail({ iso3 }) {
   const [tip, setTip] = useState(null);
   const [announce, setAnnounce] = useState('');
   const [countryTip, setCountryTip] = useState(null); // { id, x, y } another country under the pointer
-  const proposals = state.proposals[iso3] ?? [];
-  const placing = state.placement?.iso3 === iso3 && !state.presenting ? state.placement : null;
+  const isCompare = role === 'compare';
+  const proposals = isCompare ? NONE : state.proposals[iso3] ?? NONE;
+  const placing = !isCompare && state.placement?.iso3 === iso3 && !state.presenting ? state.placement : null;
+  // Compare maps (D71): the other map's data, for one shared size and resource scale.
+  const { plants: otherPlants } = usePlants(other);
+  const { data: otherRenewables } = useRenewables(other);
 
   // Size scale per advised country (Step 6, see encoding.js): area ∝ capacity for most plants.
-  const countryMaxMw = useMemo(() => (plants.length ? Math.max(...plants.map((p) => p.mw)) : meta.maxPlantMw), [plants, meta.maxPlantMw]);
+  // When two maps are compared, both use the larger of the two countries' largest plants.
+  const countryMaxMw = useMemo(() => {
+    const all = other ? [...plants, ...otherPlants] : plants;
+    return all.length ? Math.max(...all.map((p) => p.mw)) : meta.maxPlantMw;
+  }, [plants, otherPlants, other, meta.maxPlantMw]);
   const radius = useMemo(() => makeRadius(countryMaxMw), [countryMaxMw]);
   const neighbours = useMemo(() => globeFeatures.filter((f) => f.id !== iso3), [globeFeatures, iso3]);
   const parts = useMemo(() => (status === 'ready' ? computeParts(feature, plants) : null), [status, feature, plants]);
@@ -103,8 +128,9 @@ function CountryDetail({ iso3 }) {
     },
     [actions],
   );
-  const basketIds = useMemo(() => new Set(state.basket.map((b) => b.id)), [state.basket]);
-  const brushedIds = useMemo(() => (state.brushed ? new Set(state.brushed) : null), [state.brushed]);
+  // The comparison map shows no plan (edits stay on the advised country) and no brush (it selects the advised country's plants).
+  const basketIds = useMemo(() => (isCompare ? new Set() : new Set(state.basket.map((b) => b.id))), [state.basket, isCompare]);
+  const brushedIds = useMemo(() => (state.brushed && !isCompare ? new Set(state.brushed) : null), [state.brushed, isCompare]);
   const onClickPlant = useCallback(
     (plant) => {
       const removing = basketIds.has(plant.id);
@@ -179,7 +205,11 @@ function CountryDetail({ iso3 }) {
     const record = layerKey !== 'off' ? renewables?.[layerKey] : null;
     if (!record || !record.table.length) return null;
     const ramp = RESOURCE_RAMPS[layerKey];
-    const breaks = classBreaks(record, ramp.length);
+    const otherRecord = other ? otherRenewables?.[layerKey] : null;
+    // Compare maps: one class scale over both countries' tables, so a shade means the same on both maps.
+    const breaks = otherRecord?.table?.length
+      ? classBreaks({ table: [...record.table, ...otherRecord.table].sort((a, b) => b[0] - a[0]) }, ramp.length)
+      : classBreaks(record, ramp.length);
     if (!breaks) return null;
     const format = layerKey === 'solar'
       ? (v) => `Solar here: ${formatInt(v * 365)} kWh/kWp/yr`
@@ -193,12 +223,13 @@ function CountryDetail({ iso3 }) {
     const potShare = p && p.areaKm2 > 0 ? p.areaKm2 / record.validKm2 : null;
     const newShare = nb.km2 > 0 ? nb.km2 / record.validKm2 : null;
     return { key: layerKey, record, ramp, classOf: breaks.classOf, breaks, format, potShare, newShare, used: p, newUsed: nb.km2 > 0 ? nb : null };
-  }, [layerKey, renewables, state.assumptions, state.newBuild]);
+  }, [layerKey, renewables, otherRenewables, other, state.assumptions, state.newBuild]);
 
   const yearShare = country.plants ? country.yearKnown / country.plants : 0;
   const ownerShare = country.plants ? country.ownerKnown / country.plants : 0;
   const cov = coverage(country, owid);
   const presenting = state.presenting;
+  const readOnly = presenting || isCompare; // no plan edits, country picking or placement
   // Presentation: the basket is the focus (everything else faded) and gets name callouts.
   const focusIds = presenting && inBasket.length ? new Set(inBasket.map((p) => p.id)) : brushedIds;
   const boxProps = { ...mapProps, brushedIds: focusIds, labels: presenting };
@@ -207,8 +238,8 @@ function CountryDetail({ iso3 }) {
     <>
       <header className="country-header">
         <div>
-          <p className="eyebrow">{presenting ? 'Proposed phase-out' : 'Country being advised'}</p>
-          <h2 id="country-title" className="country-name">
+          <p className={isCompare ? 'eyebrow is-compare' : 'eyebrow'}>{isCompare ? 'Comparison country' : presenting ? 'Proposed phase-out' : 'Country being advised'}</p>
+          <h2 id={isCompare ? 'country-title-compare' : 'country-title'} className="country-name">
             {country.name}
             {!iso3.startsWith('_') && <span className="country-code">{iso3}</span>}
           </h2>
@@ -223,7 +254,7 @@ function CountryDetail({ iso3 }) {
             <div>
               <dt>
                 Coverage
-                {cov && !presenting && (
+                {cov && !readOnly && (
                   <Info label="What coverage means">
                     The {formatInt(country.plants)} plants in this database produced {formatTwh((cov.reported + cov.estimated) * 1000)} of {country.name}’s{' '}
                     {formatTwh(cov.national * 1000)} in {REFERENCE_YEAR} ({formatPct(cov.reportedRatio)} reported, the rest estimated by WRI).
@@ -248,7 +279,7 @@ function CountryDetail({ iso3 }) {
         </p>
       )}
 
-      {status === 'ready' && focused && !presenting && (
+      {status === 'ready' && focused && !readOnly && (
         <div className="map-toolbar">
           <div className="segmented" role="group" aria-label="Plant layers">
             {LAYERS.map((l) => (
@@ -320,11 +351,11 @@ function CountryDetail({ iso3 }) {
                   resource={resource}
                   part={focused}
                   interactive
-                  onClickPlant={presenting ? undefined : onClickPlant}
+                  onClickPlant={readOnly ? undefined : onClickPlant}
                   comparison={state.comparison}
                   hoveredCountry={state.hovered}
-                  onHoverCountry={presenting ? undefined : onHoverCountry}
-                  onClickCountry={presenting || placing ? undefined : onClickCountry}
+                  onHoverCountry={readOnly ? undefined : onHoverCountry}
+                  onClickCountry={readOnly || placing ? undefined : onClickCountry}
                   recentreLabel={`Recentre on ${country.name}`}
                   proposals={proposals}
                   placing={!!placing}
@@ -380,9 +411,9 @@ function CountryDetail({ iso3 }) {
         </div>
 
         <aside className="legend-column" aria-label="Legend and data notes">
-          <FuelLegend groups={country.groups} totalMw={country.mw} hidden={state.hiddenFuels} onToggle={presenting ? undefined : actions.toggleFuel} />
-          {resource && <ResourceLegend resource={resource} />}
-          <SizeLegend radius={radius} maxMw={countryMaxMw} />
+          <FuelLegend groups={country.groups} totalMw={country.mw} hidden={state.hiddenFuels} onToggle={readOnly ? undefined : actions.toggleFuel} />
+          {resource && <ResourceLegend resource={resource} shared={!!other} />}
+          <SizeLegend radius={radius} maxMw={countryMaxMw} shared={!!other} />
           <AgeLegend country={country} />
           {proposals.length > 0 && (
             <p className="legend-note"><span className="diamond legend-diamond" aria-hidden="true" /> Proposed plant</p>

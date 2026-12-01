@@ -14,6 +14,7 @@ const SECTIONS = [
       ['Advise a country', 'click it on the globe (start) or on the map, or search by name or ISO code'],
       ['Compare', 'shift-click a country on the map (zoom out to reach it), or “+ compare” in search; remove with × on its chip'],
       ['Recentre', '“Recentre on …” returns the map to the advised country'],
+      ['Compare maps', 'with exactly one comparison country: its plant map opens beside the advised one (same filters and scales); click again to close'],
       ['Globe', 'shown until a country is chosen: drag to rotate, scroll to zoom; the slider changes the year'],
     ],
   },

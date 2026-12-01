@@ -102,7 +102,7 @@ function sizeSteps(radius, maxMw) {
   return [valid[0], valid[2], valid[4], valid[6]].filter((v) => v != null);
 }
 
-export function SizeLegend({ radius, maxMw }) {
+export function SizeLegend({ radius, maxMw, shared = false }) {
   const LINE = 13; // min. vertical distance between labels
   const steps = sizeSteps(radius, maxMw);
   if (!steps.length) return null;
@@ -121,7 +121,7 @@ export function SizeLegend({ radius, maxMw }) {
   }, []);
   return (
     <figure className="legend">
-      <figcaption className="legend-title">Capacity <span className="legend-channel">circle area, this country’s scale</span></figcaption>
+      <figcaption className="legend-title">Capacity <span className="legend-channel">circle area, {shared ? 'same scale on both maps' : 'this country’s scale'}</span></figcaption>
       <svg width={190} height={h} role="img" aria-label={`Circle sizes: ${steps.map((v) => formatMw(v)).join(', ')}`}>
         {items.reverse().map(({ v, r, top, labelY }) => (
           <g key={v}>
@@ -141,14 +141,14 @@ export function SizeLegend({ radius, maxMw }) {
  * Resource background legend: 6 classes over THIS country's range, in real
  * units (kWh/kWp/yr for solar, capacity factor % for wind).
  */
-export function ResourceLegend({ resource }) {
+export function ResourceLegend({ resource, shared = false }) {
   const { key, ramp, breaks, record } = resource;
   const fmt = key === 'solar' ? (v) => formatInt(v * 365) : (v) => `${Math.round(v * 100)}%`;
   const partial = record.insideKm2 > 0 && record.validKm2 / record.insideKm2 < 0.99;
   return (
     <figure className="legend resource-legend">
       <figcaption className="legend-title">
-        {key === 'solar' ? 'Solar yield' : 'Wind capacity factor'} <span className="legend-channel">background, this country’s range</span>
+        {key === 'solar' ? 'Solar yield' : 'Wind capacity factor'} <span className="legend-channel">background, {shared ? 'same scale on both maps' : 'this country’s range'}</span>
       </figcaption>
       <div className="resource-ramp" aria-hidden="true">
         {ramp.map((c) => <span key={c} style={{ background: c }} />)}

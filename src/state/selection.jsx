@@ -30,6 +30,8 @@
  *                 shared so the map's "Planning" button can open the plan.
  *   proposals     proposed new plants per country { [iso3]: [{ id, name, tech, mw, cf, lon, lat, offshore, cfSource? }] };
  *                 lon/lat null = not placed yet (still counts in the plan)
+ *   compareMaps   "Compare maps" on (D71); only meaningful with exactly one comparison
+ *                 country, and switched off whenever the selection changes.
  *   placement     null, or a proposal being placed on the map:
  *                 { iso3, draft: { name, tech, mw, cf }, point: [lon, lat] | null }
  *
@@ -49,7 +51,7 @@ const NON_FOSSIL = FUEL_GROUPS.filter((g) => g.kind !== 'fossil').map((g) => g.k
 
 const SelectionContext = createContext(null);
 
-const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [], presenting: false, resourceLayer: 'off', assumptions: DEFAULTS, newBuild: NO_NEW_BUILD, tab: 'potential', proposals: {}, placement: null };
+const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [], presenting: false, resourceLayer: 'off', assumptions: DEFAULTS, newBuild: NO_NEW_BUILD, tab: 'potential', proposals: {}, placement: null, compareMaps: false };
 
 const SESSION_KEY = 'power-plant-lens:plan:v1';
 function readSession() {
@@ -74,19 +76,22 @@ function reducer(state, action) {
     case 'selectMain':
       if (state.main === action.iso3) return state;
       // A country cannot be both the advised country and its own comparison.
-      return { ...state, main: action.iso3, comparison: state.comparison.filter((c) => c !== action.iso3), hoveredPlant: null, brushed: null, newBuild: NO_NEW_BUILD, placement: null };
+      return { ...state, main: action.iso3, comparison: state.comparison.filter((c) => c !== action.iso3), hoveredPlant: null, brushed: null, newBuild: NO_NEW_BUILD, placement: null, compareMaps: false };
     case 'toggleComparison': {
       if (action.iso3 === state.main) return state;
       const has = state.comparison.includes(action.iso3);
-      return { ...state, comparison: has ? state.comparison.filter((c) => c !== action.iso3) : [...state.comparison, action.iso3] };
+      return { ...state, compareMaps: false, comparison: has ? state.comparison.filter((c) => c !== action.iso3) : [...state.comparison, action.iso3] };
     }
     case 'clearComparison':
-      return { ...state, comparison: [] };
+      return { ...state, comparison: [], compareMaps: false };
+    case 'setCompareMaps':
+      return { ...state, compareMaps: !!action.on && state.comparison.length === 1 };
     case 'setHovered':
       return state.hovered === action.iso3 ? state : { ...state, hovered: action.iso3 };
     case 'fromHash': {
       const changed = action.main !== state.main;
-      return { ...state, main: action.main, comparison: action.comparison, ...(changed ? { hoveredPlant: null, brushed: null, newBuild: NO_NEW_BUILD } : {}) };
+      const sameCompare = action.comparison.length === state.comparison.length && action.comparison.every((c, i) => c === state.comparison[i]);
+      return { ...state, main: action.main, comparison: action.comparison, ...(changed ? { hoveredPlant: null, brushed: null, newBuild: NO_NEW_BUILD } : {}), ...(changed || !sameCompare ? { compareMaps: false } : {}) };
     }
     case 'setHoveredPlant':
       return state.hoveredPlant === action.id ? state : { ...state, hoveredPlant: action.id };
@@ -229,6 +234,7 @@ export function SelectionProvider({ children, isValid = () => true }) {
       setNewBuild: (key, value) => dispatch({ type: 'setNewBuild', key, value }),
       toggleFuel: (key) => dispatch({ type: 'toggleFuel', key }),
       setTab: (tab) => dispatch({ type: 'setTab', tab }),
+      setCompareMaps: (on) => dispatch({ type: 'setCompareMaps', on }),
       /** draft: { name, tech, mw, cf } → placement mode on the map of iso3. */
       startPlacement: (iso3, draft, proposalId) => dispatch({ type: 'startPlacement', iso3, draft, proposalId }),
       /** A proposal without a site (lon/lat null); counts immediately, placed later. */

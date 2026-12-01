@@ -6,6 +6,7 @@
  *                 (Plants / Countries / Phase-out plan)
  *   Presentation  country plant map with the basket highlighted | impact
  *                 KPIs + energy balance + potential summary (M5, T2, D64)
+ *   Compare maps (D71): comparison map | advised map | analysis, maps equal width.
  *   One map panel (D67): the globe is the landing view before a country is
  *   chosen; after that the plant map, which also selects comparison countries.
  * Smaller screens fall back to one scrolling column.
@@ -17,7 +18,7 @@ import { useCallback, useEffect } from 'react';
 import { useData, useDataState } from './state/data.jsx';
 import { SelectionProvider, useSelection } from './state/selection.jsx';
 import CountrySearch from './components/CountrySearch/CountrySearch.jsx';
-import CountryView from './components/CountryView/CountryView.jsx';
+import CountryView, { useComparing } from './components/CountryView/CountryView.jsx';
 import ComparisonBar from './components/ComparisonBar/ComparisonBar.jsx';
 import AnalysisPanel from './components/AnalysisPanel/AnalysisPanel.jsx';
 import PhaseOutPanel from './components/PhaseOut/PhaseOutPanel.jsx';
@@ -53,6 +54,7 @@ function Shell() {
   const { meta, countryById } = useData();
   const { state, actions } = useSelection();
   const presenting = state.presenting && !!state.main;
+  const comparing = useComparing();
 
   // Esc leaves presentation mode (unless a control inside handles Esc itself).
   useEffect(() => {
@@ -65,7 +67,7 @@ function Shell() {
   }, [presenting, actions]);
 
   return (
-    <div className={presenting ? 'app is-presenting' : 'app'}>
+    <div className={presenting ? 'app is-presenting' : comparing ? 'app is-comparing' : 'app'}>
       <header className="app-header">
         <div className="brand">
           <h1 className="app-title">Power Plant Lens</h1>
@@ -111,6 +113,7 @@ function Shell() {
           </>
         ) : (
           <>
+            {comparing && <CountryView role="compare" />}
             <CountryView />
             <AnalysisPanel />
           </>

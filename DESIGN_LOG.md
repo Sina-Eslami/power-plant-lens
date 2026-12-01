@@ -530,6 +530,14 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Consistency fix:** after-plan shares and "not covered" now use 2017 *demand* (2017 generation when demand is missing) as the reference, the same as the demand gap. For a 2017 exporter like Germany, a plan that covers demand no longer shows "not covered 8%". The KPIs now name both balances: "Output shortfall/surplus (new vs. retired output)" and "National generation … · demand 592 · gap / covered".
 - **Caveat seen in testing:** WRI's estimated generation gives Germany's 2017 solar fleet a capacity factor of 16.7%, above typical German values (~10–11%). The fleet CF is shown with its source, so the advisor can switch to a manual proposal with their own CF.
 
+### D71. Compare maps (two countries side by side)
+- **Request (team):** with the advised country and exactly one comparison country, a "Compare maps" button shows the comparison country's plant map beside the advised one. The request assumed the globe column, which D67 removed. Adapted: the comparison map gets its own column on the left (comparison | advised | analysis), the two maps have equal width on desktop, and they stack on narrow screens. Clicking again closes it, and it closes automatically when the selection changes (advised country, comparison set, URL, or presentation mode).
+- **Reuse:** the same country view in a read-only *compare* role, with independent pan and zoom (Recentre), plant details on hover, the resource readout, insets, and its own legend. The fuel filter and the resource layer are shared state, so both maps always show the same layers. Retiring, placing plants and picking countries stay on the advised map; the comparison map shows no plan and no brush (both belong to the advised country).
+- **Labels:** "Comparison country" (dashed accent frame, as comparison countries everywhere) vs. "Country being advised".
+- **One scale for both maps:** sizes use the larger of the two countries' largest plants, and the resource classes span both countries' yield tables. Without this, the per-country scales (Step 6, D45) would make the same circle or shade mean different values on the two maps. The legends say "same scale on both maps".
+- **Theory:** juxtaposition of two small multiples with shared encodings and independent navigation (Munzner: juxtapose; Gleicher et al. 2011 on comparison designs). Shared scales are a precondition for comparing by eye.
+- **Limit:** at 1280 px each map area is about 220 px wide next to its legend; at 1440 px about 280 px. Readable, but compact.
+
 ## Explanations removed from UI (for report)
 
 The text below was removed from the interface in D54. It is kept verbatim (with example values for Germany, 2017) for use in the report and presentation.
