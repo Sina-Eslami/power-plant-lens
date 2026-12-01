@@ -21,6 +21,7 @@ import { useReducedMotion } from '../../hooks/useReducedMotion.js';
 import { readTokens, SEQ_RAMP } from '../../design/tokens.js';
 import { formatInt, formatMw } from '../../lib/format.js';
 import Tooltip, { TooltipRow } from '../Tooltip/Tooltip.jsx';
+import Info from '../Info/Info.jsx';
 import { createGlobe } from './globeRenderer.js';
 import './Globe.css';
 
@@ -149,6 +150,8 @@ export default function Globe() {
     setAnnounce(id ? describe(countryById.get(id), shareOf(id), year) : 'Ocean');
   }
 
+  // Overview first: large before a country is chosen, a small inset after (D63).
+  const compact = !!state.main && !state.presenting;
   const hovered = tip && countryById.get(tip.id);
   const mainName = state.main ? countryById.get(state.main)?.name : null;
 
@@ -161,7 +164,7 @@ export default function Globe() {
   );
 
   return (
-    <section className="panel globe-panel" aria-labelledby="globe-title">
+    <section className={compact ? 'panel globe-panel is-compact' : 'panel globe-panel'} aria-labelledby="globe-title">
       <header className="panel-header">
         <h2 id="globe-title" className="panel-title">World overview</h2>
       </header>
@@ -180,6 +183,30 @@ export default function Globe() {
         />
       </div>
 
+      {compact ? (
+        <div className="globe-legend is-compact" role="group" aria-labelledby="globe-legend-title">
+          <span id="globe-legend-title" className="legend-title">
+            Fossil share {year}
+            <Info label="About the globe">
+              Shaded by fossil share of electricity in {year}; solid outline = country being advised, dashed = comparison. Source: Our World in Data (Ember, Energy Institute).
+            </Info>
+          </span>
+          <div className="ramp-strip" aria-label={`Colour classes: ${SEQ_RAMP.map((_, i) => classLabel(i)).join(', ')}`} role="img">
+            {SEQ_RAMP.map((c) => <span key={c} style={{ background: c }} />)}
+          </div>
+          <div className="ramp-strip-ticks" aria-hidden="true"><span>0%</span><span>100%</span></div>
+          <input
+            type="range"
+            className="year-slider"
+            min={meta.owid.firstYear}
+            max={meta.owid.lastYear}
+            step={1}
+            value={year}
+            onChange={(e) => setYear(+e.target.value)}
+            aria-label={`Year of the fossil share shown on the globe (${meta.owid.firstYear} to ${meta.owid.lastYear})`}
+          />
+        </div>
+      ) : (
       <div className="globe-legend" role="group" aria-labelledby="globe-legend-title">
         <div className="globe-legend-head">
           <span id="globe-legend-title" className="legend-title">
@@ -221,6 +248,7 @@ export default function Globe() {
         </ul>
         <p className="legend-note globe-source">Source: Our World in Data (Ember, Energy Institute)</p>
       </div>
+      )}
 
       <p className="sr-only" aria-live="polite">{announce}</p>
       {hovered && (

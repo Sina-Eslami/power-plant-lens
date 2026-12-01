@@ -33,13 +33,14 @@ const fmtTwh = (v) => (v == null ? '–' : v >= 100 ? `${formatInt(v)} TWh` : v 
 const fmtShare = (v) => (v == null ? '–' : v < 0.001 ? '<0.1%' : v < 0.1 ? `${(v * 100).toFixed(1)}%` : `${Math.round(v * 100)}%`);
 const fmtTimes = (v) => (v >= 10 ? `${formatInt(v)}×` : `${v.toFixed(1)}×`);
 
-export default function PotentialView() {
+/** `summary`: presentation mode, headlines and bullet chart only (no controls, no help). */
+export default function PotentialView({ summary = false }) {
   const { state } = useSelection();
   if (!state.main) return null;
-  return <Potential key={state.main} iso3={state.main} />;
+  return <Potential key={state.main} iso3={state.main} summary={summary} />;
 }
 
-function Potential({ iso3 }) {
+function Potential({ iso3, summary }) {
   const { countryById, meta } = useData();
   const { state, actions } = useSelection();
   const country = countryById.get(iso3);
@@ -79,7 +80,7 @@ function Potential({ iso3 }) {
   }
 
   return (
-    <div className="tab-view potential-view">
+    <div className={summary ? 'potential-view is-summary' : 'tab-view potential-view'}>
       <div className="potential-lede" aria-live="polite">
         <Headline assumption={<><strong>{pctLand(a.solar.share)} of land</strong> for solar</>} potential={pot.solar?.twh} demand={demand}
           used={{ label: 'Solar', current: solarNow, of: pot.solar?.twh }} year={year} />
@@ -95,8 +96,10 @@ function Potential({ iso3 }) {
       <p className="legend-note bullet-key">
         <span className="key-band" aria-hidden="true" /> estimated potential <span className="key-bar" aria-hidden="true" /> generation {year}
         <span className="key-tick" aria-hidden="true" /> demand
-        <Info label="About current wind generation">Our World in Data does not split onshore and offshore wind, so all current wind (*) is on the onshore row.</Info>
+        {!summary && <Info label="About current wind generation">Our World in Data does not split onshore and offshore wind, so all current wind (*) is on the onshore row.</Info>}
       </p>
+
+      {!summary && <>
 
       <section className="assumptions" aria-label="Assumptions">
         <h3 className="legend-title">
@@ -163,6 +166,7 @@ function Potential({ iso3 }) {
           offshore CF {Math.round(DEFAULTS.offshore.cf * 100)}% ({SOURCES.offshoreCf}) · usable land {pctLand(DEFAULTS.solar.share)} solar, {pctLand(DEFAULTS.wind.share)} wind ({SOURCES.share})
         </p>
       </details>
+      </>}
     </div>
   );
 }

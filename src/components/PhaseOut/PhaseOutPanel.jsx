@@ -131,8 +131,8 @@ function PhaseOut({ iso3, presenting }) {
             {summary.overNational.length > 0 && <span className="kpi-flag"> ⚠ above national</span>}
           </dd>
           <dd className="kpi-sub">
-            <span className="badge is-reported">Reported</span> {formatTwh(summary.gen.reported)}{' '}
-            <span className="badge is-estimated">Estimated</span> {formatTwh(summary.gen.estimated)}
+            <span className="kpi-pair"><span className="badge is-reported">Reported</span> {formatTwh(summary.gen.reported)}</span>{' '}
+            <span className="kpi-pair"><span className="badge is-estimated">Estimated</span> {formatTwh(summary.gen.estimated)}</span>
           </dd>
         </div>
         <div>
@@ -182,15 +182,15 @@ function PhaseOut({ iso3, presenting }) {
         />
       </section>
 
-      <section className="phaseout-section">
+      {!presenting && <section className="phaseout-section">
         <h3 className="legend-title">Remaining capacity by fuel <span className="legend-channel">bar = remaining · outline = retired</span></h3>
         <RemainingBars rows={summary.remaining} />
-      </section>
+      </section>}
 
-      <section className="phaseout-section">
+      {!presenting && <section className="phaseout-section">
         <h3 className="legend-title">System balance, {summary.year} <span className="legend-channel">TWh · Our World in Data</span></h3>
         {balance ? <BalanceChart balance={balance} basketTwh={(summary.gen.reported + summary.gen.estimated) / 1000} note={!presenting} /> : <p className="legend-note">No OWID electricity data for {country.name}.</p>}
-      </section>
+      </section>}
 
       {/* In presentation the coverage figure is in the country header ("Coverage 2017"). */}
       {!presenting && <section className="phaseout-section coverage-indicator" aria-live="polite">

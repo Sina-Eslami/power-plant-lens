@@ -449,6 +449,20 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Decision:** "☑ No new solar / onshore wind / offshore wind" (double negatives, checked by default) became "☐ Add new solar / onshore wind / offshore wind", off by default. When on, the amount (km² or GW) is set with a slider; generation comes from the Potential tab's settings, best land first, capped at the remaining potential (D46).
 - **Theory:** controls state the action they perform (Nielsen: match between system and the real world); negated labels raise the error rate.
 
+### D63. Globe shrinks to an inset after selection
+- **Decision:** before a country is selected, the globe takes a full column: it is the entry point (overview first). After selection it becomes a small inset (≈ 180 px). It stays interactive: click, shift-click, drag, zoom and keyboard all work. Its legend collapses to a thin 5-class strip (0–100%), the year slider and one ⓘ (encoding, outlines, source). The freed width goes to the map and the analysis panel (grid columns 0.42 : 1.9 : 1.35).
+- **Theory:** Shneiderman's mantra, "overview first, zoom and filter, then details on demand". Once the task moves to one country, the overview becomes context and should cost less space (focus + context).
+
+### D64. Presentation mode shows the argument, not the tools
+- **Decision:** "Present" shows the country, the map with the basket highlighted and labelled, and a summary column with KPIs, the energy-balance chart with the renewables-share line, and the potential summary (assumption headlines and bullet chart). The country comparison appears only when a comparison set was chosen. All controls, ⓘ buttons and "Method & sources" are hidden. Remaining-capacity and system-balance charts stay in the exploration view.
+- **Layout:** checked to fit without scrolling at 1440×900 and 1280×800. On short screens the KPIs go into one row.
+
+### D65. Screen sizes
+- **Checked:** 1440×900 and 1280×800, every tab (sized same-origin iframe, measuring scroll vs. client sizes). No page or panel scrolls horizontally.
+  - The Potential tab fits at 1440×900; at 1280×800 it scrolls 24 px inside the tab.
+  - The Phase-out tab scrolls inside the tab (as before); its basket list is a list.
+- **Plant table:** short headers (Age, CF, Site PV, Site wind; full names on hover). Below 1400 px wide, the fuel is shown as a swatch only (name on hover), so the table never scrolls sideways.
+
 ## Explanations removed from UI (for report)
 
 The text below was removed from the interface in D54. It is kept verbatim (with example values for Germany, 2017) for use in the report and presentation.
@@ -457,6 +471,7 @@ The text below was removed from the interface in D54. It is kept verbatim (with 
 - Empty comparison: "none yet: shift-click the globe or use '+ compare' in search".
 
 ### Globe (World overview)
+- After selection (D63): the five labelled class swatches, the outline legend and the source line collapse into a thin strip plus an ⓘ.
 - Hint under the title: "Click: advise · Shift-click: compare · drag, scroll".
 - Tooltip footer: "Click to advise · shift-click to compare" and "In comparison · shift-click to remove" (the status "Country being advised" / "In comparison" remains).
 
@@ -500,6 +515,9 @@ The text below was removed from the interface in D54. It is kept verbatim (with 
 - Assumptions heading: "the ceiling, best land first · new build is set in the Phase-out plan".
 - Headline when generation exceeds the estimate: "… raise the usable land below. No new {solar} can be added in the plan until it does."
 - "Method, sources and simplifications" is renamed "Method & sources" (still collapsed; content unchanged).
+
+### Presentation mode
+- Panels no longer shown when presenting (still in exploration): remaining capacity by fuel, system balance, and the country comparison when no comparison set was chosen (D64).
 
 ### Countries tab
 - Hint: "Advised country (marked) and comparison set." / "Add comparison countries: shift-click the globe or '+ compare' in search."

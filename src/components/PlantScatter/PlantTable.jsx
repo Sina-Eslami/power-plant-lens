@@ -16,9 +16,9 @@ const COLUMNS = [
   { key: 'name', label: 'Plant', value: (p) => p.name.toLowerCase(), type: 'text' },
   { key: 'fuel', label: 'Fuel', value: (p) => FUEL_BY_KEY.get(p.group).label, type: 'text' },
   { key: 'mw', label: 'MW', value: (p) => p.mw, type: 'num' },
-  { key: 'age', label: 'Age 2017', value: (p) => plantAge(p), type: 'num' },
-  { key: 'cf', label: 'Cap. factor', value: (p) => capacityFactor(p)?.value ?? null, type: 'num' },
-  { key: 'sitePv', label: 'Site solar', value: (p) => p.sitePv ?? null, type: 'num', title: 'PVOUT at the plant site, kWh/kWp/yr (Global Solar Atlas)' },
+  { key: 'age', label: 'Age', value: (p) => plantAge(p), type: 'num', title: 'Age in 2017 (years)' },
+  { key: 'cf', label: 'CF', value: (p) => capacityFactor(p)?.value ?? null, type: 'num', title: 'Capacity factor 2017' },
+  { key: 'sitePv', label: 'Site PV', value: (p) => p.sitePv ?? null, type: 'num', title: 'Solar yield at the plant site, kWh/kWp/yr (Global Solar Atlas)' },
   { key: 'siteCf', label: 'Site wind', value: (p) => p.siteCf ?? null, type: 'num', title: 'Wind capacity factor at the plant site, IEC class 2, 100 m (Global Wind Atlas)' },
 ];
 
@@ -58,7 +58,7 @@ export default function PlantTable({ plants, iso3, basketIds, hoveredId, actions
         <thead>
           <tr>
             {COLUMNS.map(header)}
-            <th scope="col" className="is-num">Basket</th>
+            <th scope="col" className="is-num" title="In the phase-out basket">Basket</th>
           </tr>
         </thead>
         <tbody>
@@ -78,9 +78,9 @@ export default function PlantTable({ plants, iso3, basketIds, hoveredId, actions
                 onPointerLeave={() => actions.setHoveredPlant(null)}
               >
                 <td className="name" title={p.name}>{p.name}</td>
-                <td><span className="swatch" style={{ background: g.color }} aria-hidden="true" />{g.label}</td>
+                <td className="fuel" title={g.label}><span className="swatch" style={{ background: g.color }} aria-hidden="true" /><span className="fuel-label">{g.label}</span></td>
                 <td className="is-num">{formatInt(p.mw)}</td>
-                <td className={age == null ? 'is-num muted' : 'is-num'}>{age == null ? 'unknown' : age < 0 ? 'after' : age}</td>
+                <td className={age == null ? 'is-num muted' : 'is-num'}>{age == null ? '–' : age < 0 ? 'new' : age}</td>
                 <td className={cf ? 'is-num' : 'is-num muted'}>
                   {cf ? formatPct(cf.value) : '–'}
                   {cf?.source === 'estimated' && <abbr title="Estimated by WRI (no reported generation)" className="est">E</abbr>}

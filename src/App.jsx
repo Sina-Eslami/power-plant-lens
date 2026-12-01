@@ -5,7 +5,9 @@
  *   Exploration   globe (overview, select) | country plant map | analysis tabs
  *                 (Plants / Countries / Phase-out plan)
  *   Presentation  country plant map with the basket highlighted | impact
- *                 summary + system balance + country comparison (M5, T2)
+ *                 KPIs + energy balance + potential summary (+ country
+ *                 comparison when a comparison set was chosen) (M5, T2, D64)
+ *   After a country is selected, the globe shrinks to a small inset (D63).
  * Smaller screens fall back to one scrolling column.
  *
  * Adding a view later = write a self-contained component that reads/writes
@@ -22,6 +24,7 @@ import CountryComparison from './components/CountryComparison/CountryComparison.
 import AnalysisPanel from './components/AnalysisPanel/AnalysisPanel.jsx';
 import PhaseOutPanel from './components/PhaseOut/PhaseOutPanel.jsx';
 import HowTo from './components/HowTo/HowTo.jsx';
+import PotentialView from './components/Potential/PotentialView.jsx';
 
 export default function App() {
   const { status, data, error } = useDataState();
@@ -64,7 +67,7 @@ function Shell() {
   }, [presenting, actions]);
 
   return (
-    <div className={presenting ? 'app is-presenting' : 'app'}>
+    <div className={presenting ? 'app is-presenting' : state.main ? 'app has-selection' : 'app'}>
       <header className="app-header">
         <div className="brand">
           <h1 className="app-title">Power Plant Lens</h1>
@@ -104,8 +107,14 @@ function Shell() {
             <section className="panel summary-panel" aria-label="Impact of the proposed phase-out">
               <h2 className="panel-title">Impact of the proposal</h2>
               <PhaseOutPanel presenting />
-              <h3 className="legend-title summary-subtitle">Electricity mix compared</h3>
-              <CountryComparison compact />
+              <h3 className="legend-title summary-subtitle">Renewable potential</h3>
+              <PotentialView summary />
+              {state.comparison.length > 0 && (
+                <>
+                  <h3 className="legend-title summary-subtitle">Electricity mix compared</h3>
+                  <CountryComparison compact />
+                </>
+              )}
             </section>
           </>
         ) : (
