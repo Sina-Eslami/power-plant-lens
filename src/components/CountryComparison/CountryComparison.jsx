@@ -74,28 +74,16 @@ export default function CountryComparison({ compact = false }) {
   const { state, actions } = useSelection();
   const isoList = useMemo(() => (state.main ? [state.main, ...state.comparison] : []), [state.main, state.comparison]);
   const owid = useOwidMany(isoList);
-  const [year, setYear] = useState(meta.referenceYear);
+  const year = meta.referenceYear; // one year in every analysis tab for the interim (D58)
   const [tip, setTip] = useState(null);
 
   if (!state.main) return null;
 
   const rows = isoList.map((iso3) => rowData(iso3, owid.get(iso3), year, countryById.get(iso3)));
   const loading = isoList.some((iso3) => !owid.has(iso3));
-  const years = [meta.referenceYear, meta.owid.lastYear];
 
   return (
     <div className={compact ? 'tab-view comparison-view is-compact' : 'tab-view comparison-view'}>
-      <header className={compact ? 'sr-only' : 'view-controls'}>
-        {!compact && <div className="segmented" role="group" aria-label="Year of electricity mix">
-          {years.map((y) => (
-            <button key={y} type="button" aria-pressed={year === y} className={year === y ? 'is-on' : ''} onClick={() => setYear(y)}>
-              {y}
-              {y === meta.referenceYear ? ' (reference)' : ' (latest)'}
-            </button>
-          ))}
-        </div>}
-      </header>
-
       <MixChart rows={rows} year={year} hovered={state.hovered} main={state.main} onHover={actions.setHovered} onTip={setTip} />
       <ul className="mix-legend" aria-label="Electricity mix categories">
         {MIX.map((m) => (

@@ -418,8 +418,8 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
   - When generation exceeds the estimate, the sentence says "generated **more than that**", never ">100% of potential".
 - **Theory:** an estimate must carry its conditions where it is read (uncertainty communication; avoid false precision).
 
-### D58. One year (2017) in the Potential tab
-- **Decision:** the 2017/2024 toggle is removed. Generation, demand and the potential comparison use 2017, the year of the plant data and the basket, so all tabs compare the same year. The momentum charts still run from 2000 to the latest complete year (they show a trend), with a thin dashed reference line at 2017.
+### D58. One year (2017) in the analysis tabs
+- **Decision:** the 2017/2024 toggles in the Potential and Countries tabs are removed. Generation, demand and the potential comparison use 2017, the year of the plant data and the basket, so all tabs compare the same year. The momentum charts still run from 2000 to the latest complete year (they show a trend), with a thin dashed reference line at 2017.
 - **Alternative:** keeping 2024 for "current use" is more up to date, but it mixes years within one analysis (2017 plants against 2024 shares). Revisit for the final version, once plant generation can be updated.
 
 ### D59. Assumption controls tidied
@@ -440,7 +440,7 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
   |---|---|---|---|---|---|---|---|
   | Germany | 96 | 263.6 | 249.9 | 241.3 | 103.6% (flagged) | 75% → 71% | 45% → 42% |
   | India | 253 | 940.0 | 940.0 | 1,115.2 | 84.3% | 78% | 64% |
-  | South Africa | 17 | 229.7 | 229.7 | 228.7 | 100.4% (flagged) | 100% | 92% |
+  | South Africa | 17 | 229.7 | 229.7 | 228.7 | 100.4% (within the 0.5% tolerance, not flagged) | 100% | 92% |
 
 - **Why Germany is still above:** 83 TWh of Germany's coal total is WRI's *modelled* estimate (no reported value), and plant-level reporting differs from national statistics (e.g. net vs. gross generation, CHP plants classified as coal). South Africa's coal is entirely WRI-estimated.
 - **Theory:** numbers must survive scrutiny. Physically impossible values are bounded in aggregates but stay visible at the item level, and every aggregate is reconciled with an independent national reference.
@@ -462,6 +462,18 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
   - The Potential tab fits at 1440×900; at 1280×800 it scrolls 24 px inside the tab.
   - The Phase-out tab scrolls inside the tab (as before); its basket list is a list.
 - **Plant table:** short headers (Age, CF, Site PV, Site wind; full names on hover). Below 1400 px wide, the fuel is shown as a swatch only (name on hover), so the table never scrolls sideways.
+
+### D66. Final check of the polish pass
+- **Click-through** (Germany, India, South Africa at 1440×900):
+  - Every tab, solar/wind layer on and off, a "Select all of a fuel" brush (coal), and an all-coal basket. No runtime errors.
+  - Switching the layer takes 70–300 ms (India solar is the slowest). The filter switches to Fossil only and is restored when the layer is turned off.
+- **Keyboard:**
+  - Focus rings are visible on every control.
+  - "How to use" opens with Enter and moves focus to its close button; Esc closes it and returns focus to the button.
+  - ⓘ opens on focus and closes on Esc without leaving presentation mode.
+- **How-to-use overlay:** updated for the background filter, "Add new …" toggles and ⓘ.
+- **Fresh clone:** following the README (no rasters, no Python), `npm install` and `npm run build` succeed, and all 241 resource layers are available.
+- **Year:** the Countries tab's 2017/2024 toggle is also removed (D58). The globe keeps its 2000–2024 year slider: it is the overview's trend control, not part of the 2017 analysis.
 
 ## Explanations removed from UI (for report)
 
@@ -509,7 +521,7 @@ The text below was removed from the interface in D54. It is kept verbatim (with 
 
 ### Potential tab
 - Per-slider disclosures "Default · source" with the full citation (now listed once under Method & sources) and notes "306 GW could fit" / "53 GW could fit".
-- Year toggle 2017 / 2024 (D58).
+- Year toggle 2017 / 2024 (D58); the same toggle "2017 (reference) / 2024 (latest)" in the Countries tab.
 - Hint: "Estimates under the assumptions below, not forecasts." The headline now says "as estimated with the land assumptions below".
 - Note under the bars: "*OWID does not split wind, so all current wind is on the onshore row." Now an ⓘ.
 - Assumptions heading: "the ceiling, best land first · new build is set in the Phase-out plan".

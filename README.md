@@ -219,18 +219,18 @@ To keep all views consistent across the codebase, enforce these shared rules in 
 **Power Plant Lens** is an interactive dashboard for an energy-transition advisor who advises one national government at a time. It implements the task analysis above (T1–T5); every view exists because of one or more of those tasks. Current views:
 
 0. **Main question** (new focus): *how much of its renewable potential is the advised country using, where is that potential, and which fossil plants could it replace?* Other countries are a reference only.
-1. **World overview** (T1, T3, T4): a rotatable globe shaded by the fossil share of electricity (OWID, year slider, default 2017). Click a country to advise it; shift-click to add it to the comparison set.
+1. **World overview** (T1, T3, T4): a rotatable globe shaded by the fossil share of electricity (OWID, year slider, default 2017). Click a country to advise it; shift-click to add it to the comparison set. After a country is selected, the globe shrinks to a small inset.
 2. **Country search** (T3): type a country name, ISO code or common alias (e.g. "USA", "UK", "Holland"). `Enter` advises, `Shift+Enter` or "+ compare" adds to the comparison.
 3. **Comparison bar** (T4): the country being advised and the comparison set as removable chips.
 4. **Country plant view** (T1, T2, T3): every power plant of the advised country, coloured by fuel and sized by capacity, with Fossil / Renewables layer toggles, click-to-filter legend, hollow markers for unknown age, Reported/Estimated badges, and click-to-add to the **phase-out basket**.
-5. **Potential vs. use** (T1, T5; tab "Potential", shown first): per resource (solar, onshore wind, offshore wind) the estimated potential (the ceiling) under user-set assumptions vs. current generation and demand, in plain words and as aligned bullet rows; assumptions (usable land as % or km², capacity density, offshore capacity factor) that also hatch the potential land on the map; momentum lines since 2000.
-6. **Resource background on the map** (T3): Off / Solar / Wind layer under the plants (Global Solar / Wind Atlas).
+5. **Potential vs. use** (T1, T5; tab "Potential", shown first): per resource (solar, onshore wind, offshore wind) the estimated potential (the ceiling) under user-set assumptions vs. current generation and demand, in short sentences that state their assumption ("With 1% of land for solar: potential 376 TWh/yr …") and as aligned bullet rows, all for 2017; assumptions (usable land as % or km², capacity density, offshore capacity factor) that also hatch the potential land on the map; momentum lines since 2000.
+6. **Resource background on the map** (T3): Off / Solar / Wind layer under the plants (Global Solar / Wind Atlas), in muted purple-grey (solar) and teal-grey (wind) ramps that no fuel colour uses. Turning a layer on shows fossil plants only; turning it off restores the previous filter.
 7. **Plant explorer** (T4, T2; tab "Plants"): a configurable scatter plot (x, y, size, colour from year, age, capacity, capacity factor, site solar yield, site wind CF, fuel) with a 2D brush linked to the map, labelled strips for unknown values, and a sortable detail table.
 8. **Country comparison** (T4, T1; tab "Countries", reference): for the advised country and the comparison set, the electricity mix as 100% stacked bars, carbon intensity, and small-multiple line charts of fossil share since 2000.
-9. **Phase-out plan** (T2, T5; tab "Phase-out plan"): quick "Add all coal / gas / oil" buttons, the basket list, the plan's **new renewables** (default: none; km² of new land or GW offshore, capped at the remaining potential), the electricity mix **before → after** the plan, an *energy balance check* (basket 2017 generation vs. the plan's new solar + wind), its live impact (MW, share of fossil capacity, 2017 GWh reported vs. estimated, share of fossil generation and demand), remaining capacity by fuel, the national system balance (generation by fuel, demand, net imports) and a database coverage indicator.
-10. **Presentation mode** (T2; "Present" button, `Esc` to exit): a clean two-column view for a screen share, showing the map with the basket plants labelled and the impact summary.
+9. **Phase-out plan** (T2, T5; tab "Phase-out plan"): quick "Add all coal / gas / oil" buttons, the basket list, the plan's **new renewables** ("Add new solar / onshore wind / offshore wind", off by default; km² of new land or GW offshore, capped at the remaining potential), an *energy balance* chart (basket 2017 generation vs. the plan's new solar + wind, with the renewables share before → after), its live impact (MW, share of fossil capacity, 2017 GWh reported vs. estimated, share of fossil generation and demand; generation above 100% capacity factor is capped, and a basket total above OWID's national figure for that fuel is flagged), remaining capacity by fuel, the national system balance (generation by fuel, demand, net imports) and a database coverage indicator.
+10. **Presentation mode** (T2; "Present" button, `Esc` to exit): a clean two-column view for a screen share: the map with the basket plants labelled, the impact KPIs, the energy balance and the potential summary. No controls or help.
 
-The dashboard fits one screen without scrolling (tested at 1800 × 930 and 1280 × 720): globe | country map | analysis tabs. On screens smaller than about 1100 × 620 it falls back to one scrolling column.
+The dashboard fits one screen without page scrolling (tested at 1800 × 930, 1440 × 900 and 1280 × 800): globe | country map | analysis tabs. Interaction help is in the **How to use** button in the header; short explanations sit behind one ⓘ per view. On screens smaller than about 1100 × 620 it falls back to one scrolling column.
 
 Why each design choice was made (task, data type, theory, alternatives) is recorded in **[DESIGN_LOG.md](DESIGN_LOG.md)**.
 
@@ -296,19 +296,19 @@ The solar and wind layers come from two large rasters that are **not in git**. T
 
 | Where | Mouse / touch | Keyboard |
 |---|---|---|
-| Anywhere | | `/` jumps to the search field |
+| Anywhere | "How to use" (header) lists all interactions; ⓘ shows a short explanation on hover, focus or click | `/` jumps to the search field; `Esc` closes the overlay or an ⓘ |
 | Search | click a result to advise it; "+ compare" adds it to the comparison | `↑` `↓` move, `Enter` advises, `Shift+Enter` toggles comparison, `Esc` closes (press again to clear), `Home` / `End` |
 | Globe | drag to rotate, scroll or pinch to zoom, hover for details, click to advise, **shift-click to compare**; year slider below | `Tab` to the globe, then arrows rotate (`Shift` for bigger steps), `+` / `−` zoom, `Enter` advises the country at the centre, `Shift+Enter` toggles it in the comparison |
 | Comparison bar | `×` removes a comparison country; hovering a chip outlines it on the globe | `Tab` to the `×` buttons |
 | Country map | scroll to zoom, drag to pan, hover a plant for details, **click a plant to add/remove it from the phase-out basket**, click an inset to show it in the main map | arrows pan, `+` / `−` zoom, `0` resets, `N` / `P` step through plants from largest to smallest, `Enter` toggles the current plant in the basket |
 | Fuel filters | layer buttons (Fossil + renewables / Fossil only / Renewables only); click a legend row to hide or show that fuel | `Tab` to the buttons, `Enter` / `Space` |
-| Plant comparison | drag to brush (the map dims everything else), click empty space to clear, click a point to add it to the basket, hover for details; toggle colour Fuel / Capacity factor | the table below is sortable (`Tab` to a column header, `Enter`) and has a basket checkbox per plant |
-| Country comparison | hover a row or trend panel to outline that country on the globe; toggle 2017 / latest year | the same values are in a screen-reader table |
+| Plant comparison | drag to brush (the map dims everything else), click empty space to clear, click a point to add it to the basket, hover for details; choose x, y, size and colour; "Select all of a fuel…" brushes a whole fuel | the table below is sortable (`Tab` to a column header, `Enter`) and has a basket checkbox per plant |
+| Country comparison | hover a row or trend panel to outline that country on the globe (2017) | the same values are in a screen-reader table |
 | Analysis tabs | click Potential / Plants / Countries / Phase-out plan | `Tab` to the tab row, `←` `→` switch tabs |
 | Potential | drag the sliders: the map switches to that resource and tints the best land in use; "reset" restores the sourced defaults | sliders are native range inputs (arrow keys) |
-| Map background | No background / Solar / Wind above the map; the value under the pointer appears bottom-left | `Tab` to the buttons |
+| Map background | No background / Solar / Wind above the map (switches the plants to Fossil only; No background restores the filter); the value under the pointer appears bottom-left | `Tab` to the buttons |
 | Plant explorer | choose x, y, size and colour in the dropdowns above the plot | native selects |
-| Phase-out plan | `×` removes a plant; hovering a row highlights the plant on the map | `Tab` to the `×` buttons |
+| Phase-out plan | "Add all" chips per fuel; "Add new solar / onshore wind / offshore wind" with a slider; `×` removes a plant; hovering a row highlights the plant on the map | `Tab` to the `×` buttons |
 | Presentation | "Present" (top right) / "Exit presentation" | `Esc` exits |
 
 ---

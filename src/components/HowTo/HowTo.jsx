@@ -23,7 +23,7 @@ const SECTIONS = [
       ['Phase-out basket', 'click a plant to add or remove it'],
       ['Filter fuels', 'click a fuel in the legend, or use Fossil / Renewables'],
       ['Other areas', 'click a small inset map to show it in the main map'],
-      ['Resource', 'Solar / Wind shows the resource under the plants'],
+      ['Resource', 'Solar / Wind shows the resource under the plants (and switches to fossil plants only; “No background” restores your filter)'],
     ],
   },
   {
@@ -31,7 +31,8 @@ const SECTIONS = [
     items: [
       ['Plants', 'choose x, y, size and colour; drag in the plot to brush a group (the map shows it); click a point to add it to the basket'],
       ['Potential', 'sliders set the usable land and density; the map shows that land hatched'],
-      ['Phase-out plan', '“Add all” chips add every plant of a fuel; set new solar and wind to replace them'],
+      ['Phase-out plan', '“Add all” chips add every plant of a fuel; “Add new solar / wind” adds replacement generation'],
+      ['ⓘ', 'hover, focus or click for a short explanation'],
       ['Present', 'a clean view of the plan for a screen share'],
     ],
   },
@@ -40,7 +41,7 @@ const SECTIONS = [
     items: [
       ['Globe', 'arrows rotate · +/− zoom · Enter advises the centre country · Shift+Enter compares it'],
       ['Map', 'arrows pan · +/− zoom · 0 resets · N/P step through plants · Enter adds to the basket'],
-      ['Tabs', 'arrow keys switch tabs'],
+      ['Tabs', 'arrow keys switch tabs; Tab moves between controls'],
       ['Esc', 'closes this panel, or leaves presentation mode'],
     ],
   },
