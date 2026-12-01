@@ -24,8 +24,16 @@
  *   assumptions   potential-calculator settings { solar: {share, density},
  *                 wind: {share, density}, offshore: {cf, floating} }; read by
  *                 the potential view, the map highlight and the plan check.
- *   newBuild      the phase-out plan's NEW renewables { solar: km², wind: km²,
- *                 offshore: GW }; default nothing new; reset per country.
+ *   newBuild      legacy area-based new build (km² / GW); no longer set by the
+ *                 UI since proposals replaced it (D69), kept at zero.
+ *   tab           active analysis tab ('potential' | 'plants' | 'countries' | 'plan'),
+ *                 shared so the map's "Planning" button can open the plan.
+ *   proposals     proposed new plants per country { [iso3]: [{ id, name, tech, mw, cf, lon, lat, offshore }] }
+ *   placement     null, or a proposal being placed on the map:
+ *                 { iso3, draft: { name, tech, mw, cf }, point: [lon, lat] | null }
+ *
+ * SESSION: the plan (basket = retirements, proposals) is kept in sessionStorage,
+ * so each country's plan survives reloads for the current browser session.
  *
  * URL hash sync: `main` and `comparison` are mirrored in the hash, e.g. #NLD or
  * #NLD;compare=DEU,BEL, so a view can be shared or reloaded. The rest is
@@ -40,14 +48,32 @@ const NON_FOSSIL = FUEL_GROUPS.filter((g) => g.kind !== 'fossil').map((g) => g.k
 
 const SelectionContext = createContext(null);
 
-const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [], presenting: false, resourceLayer: 'off', assumptions: DEFAULTS, newBuild: NO_NEW_BUILD };
+const initialState = { main: null, comparison: [], hovered: null, hoveredPlant: null, brushed: null, basket: [], hiddenFuels: [], presenting: false, resourceLayer: 'off', assumptions: DEFAULTS, newBuild: NO_NEW_BUILD, tab: 'potential', proposals: {}, placement: null };
+
+const SESSION_KEY = 'power-plant-lens:plan:v1';
+function readSession() {
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(SESSION_KEY) ?? 'null');
+    return v && Array.isArray(v.basket) && v.proposals && typeof v.proposals === 'object' ? v : null;
+  } catch {
+    return null;
+  }
+}
+function writeSession(plan) {
+  try {
+    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(plan));
+  } catch {
+    /* storage unavailable (private mode, quota): the plan simply isn't kept */
+  }
+}
+let proposalSeq = 0;
 
 function reducer(state, action) {
   switch (action.type) {
     case 'selectMain':
       if (state.main === action.iso3) return state;
       // A country cannot be both the advised country and its own comparison.
-      return { ...state, main: action.iso3, comparison: state.comparison.filter((c) => c !== action.iso3), hoveredPlant: null, brushed: null, newBuild: NO_NEW_BUILD };
+      return { ...state, main: action.iso3, comparison: state.comparison.filter((c) => c !== action.iso3), hoveredPlant: null, brushed: null, newBuild: NO_NEW_BUILD, placement: null };
     case 'toggleComparison': {
       if (action.iso3 === state.main) return state;
       const has = state.comparison.includes(action.iso3);
@@ -79,7 +105,7 @@ function reducer(state, action) {
     case 'clearBasket':
       return { ...state, basket: state.basket.filter((b) => action.iso3 && b.iso3 !== action.iso3) };
     case 'setPresenting':
-      return { ...state, presenting: action.on, hovered: null, hoveredPlant: null };
+      return { ...state, presenting: action.on, hovered: null, hoveredPlant: null, placement: null };
     case 'setResourceLayer': {
       if (state.resourceLayer === action.layer) return state;
       const on = action.layer !== 'off';
@@ -96,6 +122,22 @@ function reducer(state, action) {
       return { ...state, newBuild: { ...state.newBuild, [action.key]: Math.max(0, action.value) } };
     case 'resetAssumptions':
       return { ...state, assumptions: DEFAULTS, newBuild: NO_NEW_BUILD };
+    case 'setTab':
+      return { ...state, tab: action.tab };
+    case 'startPlacement':
+      return { ...state, placement: { iso3: action.iso3, draft: action.draft, point: null } };
+    case 'setPlacementPoint':
+      return state.placement ? { ...state, placement: { ...state.placement, point: action.point } } : state;
+    case 'cancelPlacement':
+      return { ...state, placement: null };
+    case 'confirmPlacement': {
+      const pl = state.placement;
+      if (!pl?.point) return state;
+      const proposal = { id: `p${Date.now().toString(36)}${(proposalSeq++).toString(36)}`, ...pl.draft, lon: pl.point[0], lat: pl.point[1], offshore: !!action.offshore };
+      return { ...state, placement: null, proposals: { ...state.proposals, [pl.iso3]: [...(state.proposals[pl.iso3] ?? []), proposal] } };
+    }
+    case 'removeProposal':
+      return { ...state, proposals: { ...state.proposals, [action.iso3]: (state.proposals[action.iso3] ?? []).filter((p) => p.id !== action.id) } };
     case 'setHiddenFuels':
       return { ...state, hiddenFuels: action.keys };
     case 'toggleFuel': {
@@ -132,8 +174,12 @@ export function serializeHash({ main, comparison }) {
 export function SelectionProvider({ children, isValid = () => true }) {
   const [state, dispatch] = useReducer(reducer, initialState, () => {
     const { main, comparison } = parseHash(window.location.hash);
-    return { ...initialState, main, comparison };
+    const plan = readSession();
+    return { ...initialState, main, comparison, ...(plan ? { basket: plan.basket, proposals: plan.proposals } : {}) };
   });
+
+  // The plan (retirements + proposals) is kept for the browser session.
+  useEffect(() => writeSession({ basket: state.basket, proposals: state.proposals }), [state.basket, state.proposals]);
 
   // Back/forward buttons and manually edited URLs flow back into the state.
   useEffect(() => {
@@ -172,6 +218,13 @@ export function SelectionProvider({ children, isValid = () => true }) {
       /** key: 'solar' | 'wind' (km² of new land) | 'offshore' (GW); 0 = no new build. */
       setNewBuild: (key, value) => dispatch({ type: 'setNewBuild', key, value }),
       toggleFuel: (key) => dispatch({ type: 'toggleFuel', key }),
+      setTab: (tab) => dispatch({ type: 'setTab', tab }),
+      /** draft: { name, tech, mw, cf } → placement mode on the map of iso3. */
+      startPlacement: (iso3, draft) => dispatch({ type: 'startPlacement', iso3, draft }),
+      setPlacementPoint: (point) => dispatch({ type: 'setPlacementPoint', point }),
+      cancelPlacement: () => dispatch({ type: 'cancelPlacement' }),
+      confirmPlacement: (offshore) => dispatch({ type: 'confirmPlacement', offshore }),
+      removeProposal: (iso3, id) => dispatch({ type: 'removeProposal', iso3, id }),
     }),
     [],
   );

@@ -46,3 +46,7 @@
 .source-note summary { cursor: pointer; color: var(--color-accent); width: fit-content; }
 .source-note summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .source-note p { margin: 2px 0 0; line-height: 1.35; color: var(--color-ink-muted); }
+
+.key-proposed { display: inline-block; width: 14px; height: 5px; margin: 0 3px 0 6px; vertical-align: 1px; background: rgba(28, 30, 34, 0.25); outline: 1px dashed var(--color-ink); outline-offset: -1px; }
+.bullet-chart .bullet-flag { fill: var(--color-warning); font-size: 12px; }
+.headroom-flag { margin: 0; color: var(--color-warning); }

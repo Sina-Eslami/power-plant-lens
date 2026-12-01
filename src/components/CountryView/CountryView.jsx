@@ -18,7 +18,7 @@
  * Clicking a plant (or Enter on a stepped plant) toggles it in the shared
  * phase-out basket (T2).
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { owidValue, useData, useOwid, usePlants, useRenewables } from '../../state/data.jsx';
 import { RESOURCE_RAMPS } from '../../design/tokens.js';
 import { classBreaks } from './resourceLayer.js';
@@ -37,7 +37,8 @@ import PlantMap from './PlantMap.jsx';
 import { AgeLegend, FuelLegend, SizeLegend } from './Legends.jsx';
 import { computeParts } from './parts.js';
 import { makeRadius } from './encoding.js';
-import { sum as d3sum } from 'd3';
+import { geoBounds, geoContains } from 'd3';
+import { TECH_BY_KEY } from '../../data/plan.js';
 import './CountryView.css';
 
 const FEW_PLANTS = 10;
@@ -82,6 +83,8 @@ function CountryDetail({ iso3 }) {
   const [tip, setTip] = useState(null);
   const [announce, setAnnounce] = useState('');
   const [countryTip, setCountryTip] = useState(null); // { id, x, y } another country under the pointer
+  const proposals = state.proposals[iso3] ?? [];
+  const placing = state.placement?.iso3 === iso3 && !state.presenting ? state.placement : null;
 
   // Size scale per advised country (Step 6, see encoding.js): area ∝ capacity for most plants.
   const countryMaxMw = useMemo(() => (plants.length ? Math.max(...plants.map((p) => p.mw)) : meta.maxPlantMw), [plants, meta.maxPlantMw]);
@@ -136,7 +139,35 @@ function CountryDetail({ iso3 }) {
     [actions, countryById, state.comparison],
   );
   const shareOf = (id) => owidValue(fossilShare.values[id], fossilShare.years, REFERENCE_YEAR);
-  const basketElsewhere = state.basket.filter((b) => b.iso3 !== iso3).length;
+
+  // Placement rules (D69): onshore sites inside this country; offshore wind in water
+  // (outside every country polygon). No maritime boundaries in our data, so offshore
+  // locations are schematic.
+  const landIndex = useMemo(() => globeFeatures.map((f) => ({ f, box: geoBounds(f) })), [globeFeatures]);
+  const placementCheck = useMemo(() => {
+    if (!placing?.point) return null;
+    const offshore = TECH_BY_KEY.get(placing.draft.tech).offshore;
+    const [lon, lat] = placing.point;
+    if (!offshore) {
+      const ok = !!feature && geoContains(feature, placing.point);
+      return { ok, offshore, msg: ok ? null : `Onshore sites must be inside ${country.name}` };
+    }
+    const onLand = landIndex.some(({ f, box: [[w, s], [e, n]] }) => lat >= s && lat <= n && (w <= e ? lon >= w && lon <= e : lon >= w || lon <= e) && geoContains(f, placing.point));
+    return { ok: !onLand, offshore, msg: onLand ? 'Offshore wind sites must be in water' : null };
+  }, [placing, feature, landIndex, country.name]);
+  const preview = placing?.point ? { point: placing.point, valid: !!placementCheck?.ok } : null;
+
+  // Esc cancels placement.
+  useEffect(() => {
+    if (!placing) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      actions.cancelPlacement();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [placing, actions]);
   const activeLayer = LAYERS.find((l) => sameSet(l.hidden, state.hiddenFuels));
   const share2017 = owidValue(fossilShare.values[iso3], fossilShare.years, REFERENCE_YEAR);
   const mapProps = { countryFeature: feature, neighbours, radius, hiddenFuels: state.hiddenFuels, basketIds, hoveredId: state.hoveredPlant, brushedIds, onHoverPlant };
@@ -252,19 +283,18 @@ function CountryDetail({ iso3 }) {
               <button type="button" className="link-button" onClick={() => actions.setHiddenFuels([])}>show all</button>
             </span>
           )}
-          <div className="basket-summary" aria-live="polite">
+          <button
+            type="button"
+            className={state.tab === 'plan' ? 'planning-button is-on' : 'planning-button'}
+            aria-live="polite"
+            onClick={() => actions.setTab('plan')}
+          >
             <span className="basket-dot" aria-hidden="true" />
-            Basket:{' '}
-            {inBasket.length ? (
-              <>
-                <strong>{plural(inBasket.length, 'plant')}</strong> · {formatMw(d3sum(inBasket, (p) => p.mw))}
-                <button type="button" className="link-button" onClick={() => actions.clearBasket(iso3)}>clear</button>
-              </>
-            ) : (
-              <span className="muted">empty</span>
+            Planning
+            {(inBasket.length > 0 || proposals.length > 0) && (
+              <span className="planning-counts"> · {inBasket.length} retired · {proposals.length} proposed</span>
             )}
-            {basketElsewhere > 0 && <span className="muted"> (+{basketElsewhere} elsewhere)</span>}
-          </div>
+          </button>
         </div>
       )}
 
@@ -294,11 +324,36 @@ function CountryDetail({ iso3 }) {
                   comparison={state.comparison}
                   hoveredCountry={state.hovered}
                   onHoverCountry={presenting ? undefined : onHoverCountry}
-                  onClickCountry={presenting ? undefined : onClickCountry}
+                  onClickCountry={presenting || placing ? undefined : onClickCountry}
                   recentreLabel={`Recentre on ${country.name}`}
+                  proposals={proposals}
+                  placing={!!placing}
+                  preview={preview}
+                  onPlace={actions.setPlacementPoint}
                   ariaLabel={`Map of ${plural(focused.plants.length, 'power plant')} in ${country.name}, ${partLabel(focused)}. Arrow keys pan, plus and minus zoom, 0 resets, N and P step through plants from largest to smallest, Enter adds the current plant to the phase-out basket.`}
                   onAnnounce={setAnnounce}
                 />
+              {placing && (
+                  <div className="placement-panel" role="dialog" aria-label={`Place ${placing.draft.name}`}>
+                    <p className="placement-title">
+                      <span className="diamond" aria-hidden="true" />
+                      <strong>{placing.draft.name}</strong> · {TECH_BY_KEY.get(placing.draft.tech).label} · {formatMw(placing.draft.mw)}
+                    </p>
+                    <p className={placementCheck && !placementCheck.ok ? 'placement-status is-invalid' : 'placement-status'}>
+                      {!placing.point
+                        ? 'Choose a site on the map'
+                        : placementCheck.ok
+                          ? `${formatLonLat(placing.point)}${placementCheck.offshore ? ' · schematic offshore location' : ''}`
+                          : placementCheck.msg}
+                    </p>
+                    <div className="placement-actions">
+                      <button type="button" className="chip-button" onClick={actions.cancelPlacement}>Cancel</button>
+                      <button type="button" className="chip-button is-primary" disabled={!placementCheck?.ok} onClick={() => actions.confirmPlacement(placementCheck.offshore)}>
+                        Confirm site
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {others.length > 0 && (
@@ -329,11 +384,14 @@ function CountryDetail({ iso3 }) {
           {resource && <ResourceLegend resource={resource} />}
           <SizeLegend radius={radius} maxMw={countryMaxMw} />
           <AgeLegend country={country} />
+          {proposals.length > 0 && (
+            <p className="legend-note"><span className="diamond legend-diamond" aria-hidden="true" /> Proposed plant</p>
+          )}
           {state.comparison.length > 0 && (
             <p className="legend-note"><span className="compare-swatch" aria-hidden="true" /> Comparison country</p>
           )}
           {presenting && inBasket.length > 0 && (
-            <p className="legend-note"><span className="basket-dot inline" aria-hidden="true" /> Proposed for phase-out</p>
+            <p className="legend-note"><span className="basket-dot inline" aria-hidden="true" /> Retired in the plan</p>
           )}
           {!presenting && (
             <details className="coverage">

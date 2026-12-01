@@ -21,7 +21,7 @@ const SECTIONS = [
     title: 'Plant map',
     items: [
       ['Zoom and pan', 'scroll and drag; zoom out to see other countries (hover for their fossil share)'],
-      ['Phase-out basket', 'click a plant to add or remove it'],
+      ['Retire a plant', 'click it (click again to restore); “Planning” opens the plan'],
       ['Filter fuels', 'click a fuel in the legend, or use Fossil / Renewables'],
       ['Other areas', 'click a small inset map to show it in the main map'],
       ['Resource', 'Solar / Wind shows the resource under the plants (and switches to fossil plants only; “No background” restores your filter)'],
@@ -31,8 +31,9 @@ const SECTIONS = [
     title: 'Analysis tabs',
     items: [
       ['Plants', 'choose x, y, size and colour; drag in the plot to brush a group (the map shows it); click a point to add it to the basket'],
-      ['Potential', 'sliders set the usable land and density; the map shows that land hatched'],
-      ['Phase-out plan', '“Add all” chips add every plant of a fuel; “Add new solar / wind” adds replacement generation'],
+      ['Potential', 'sliders set the usable land and density; the map shows that land hatched; proposals above the headroom are flagged'],
+      ['Phase-out plan', 'find plants by name or fuel, or retire all of a fuel; “restore” / “restore all” undo'],
+      ['Proposed plant', 'enter name, technology, MW and capacity factor, “Add plant”, then pan/zoom and click a site; Confirm or Cancel (Esc)'],
       ['ⓘ', 'hover, focus or click for a short explanation'],
       ['Present', 'a clean view of the plan for a screen share'],
     ],
@@ -41,7 +42,7 @@ const SECTIONS = [
     title: 'Keyboard',
     items: [
       ['Globe', 'arrows rotate · +/− zoom · Enter advises the centre country · Shift+Enter compares it'],
-      ['Map', 'arrows pan · +/− zoom · 0 recentres · N/P step through plants · Enter adds to the basket'],
+      ['Map', 'arrows pan · +/− zoom · 0 recentres · N/P step through plants · Enter retires or restores'],
       ['Tabs', 'arrow keys switch tabs; Tab moves between controls'],
       ['Esc', 'closes this panel, or leaves presentation mode'],
     ],

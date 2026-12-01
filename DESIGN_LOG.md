@@ -445,7 +445,7 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Why Germany is still above:** 83 TWh of Germany's coal total is WRI's *modelled* estimate (no reported value), and plant-level reporting differs from national statistics (e.g. net vs. gross generation, CHP plants classified as coal). South Africa's coal is entirely WRI-estimated.
 - **Theory:** numbers must survive scrutiny. Physically impossible values are bounded in aggregates but stay visible at the item level, and every aggregate is reconciled with an independent national reference.
 
-### D62. Positive toggles for new renewables
+### D62. Positive toggles for new renewables (superseded by D69)
 - **Decision:** "☑ No new solar / onshore wind / offshore wind" (double negatives, checked by default) became "☐ Add new solar / onshore wind / offshore wind", off by default. When on, the amount (km² or GW) is set with a slider; generation comes from the Potential tab's settings, best land first, capped at the remaining potential (D46).
 - **Theory:** controls state the action they perform (Nielsen: match between system and the real world); negated labels raise the error rate.
 
@@ -500,6 +500,23 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
   - The ranking is computed once per country when its grid is decoded (a breadth-first search per level, well under 50 ms).
 - **Accuracy:** the *total* area and the numbers (TWh, GW) are exact; they come from the 200-bin yield table at full raster resolution. *Which* cells inside the boundary level are shown is an approximation, because the display grid has no finer values there. Stated here, not in the UI.
 - **Alternative:** re-quantise each country's grid over its own value range in the Python step. It would be finer but still stepped, needs the rasters to rebuild, and gives a 5 MB change to committed data; possible for the final version.
+
+### D69. Planning: retirements and proposed plants as a testable scenario
+- **Request (team):** test realistic retirement and replacement scenarios.
+- **Retire:** click a plant on the map (as before), find plants by name or fuel in the Phase-out tab, or use "All coal / oil / gas / fossil". Restore one ("restore") or all ("restore all"). A **Planning** button in the map toolbar shows the counts ("96 retired · 2 proposed") and opens the Phase-out tab; the active tab is now shared state.
+- **Propose:** name, technology (solar PV, onshore wind, offshore wind, hydro, other renewables, nuclear, gas), MW and an assumed capacity factor (pre-filled per technology, always editable). "Add plant" puts the map into placement mode:
+  - A small panel shows the draft, the clicked site and its validity, with Confirm / Cancel (Esc); the map still pans and zooms.
+  - Onshore technologies must lie inside the advised country (`d3.geoContains` on its polygon). Offshore wind must lie in water (outside every country polygon). We have no maritime boundaries, so offshore locations are labelled **schematic**.
+  - Confirmed proposals are diamonds in the technology's fuel colour with a name label, distinct from the circles of existing plants. The planning list shows their coordinates; removing a proposal removes its marker.
+- **Numbers (2017 baseline):**
+  - Proposal output = MW × CF × 8,760 h. The CF entered is always used; the site's resource value never replaces it.
+  - Generation lost = 2017 generation of the retired plants: reported, else WRI estimate, capped at 100% CF (D61). Missing values are flagged, not counted as 0, and the national-total check (D61) is kept.
+  - KPIs: retired capacity, generation lost, added capacity, new generation, shortfall or surplus (also as % of demand), national generation 2017 → after (G − lost + new).
+  - Shares after the plan use max(before, after) generation as the denominator, so a shortfall cannot make the renewables share rise. The uncovered part is shown as "not covered".
+- **Potential tab:** each row shows the ceiling, 2017 generation and the **headroom** (ceiling − 2017; all current wind counts against onshore, as OWID does not split wind). The plan's proposals are stacked on the bar (dashed). When they exceed the headroom, the row gets a ⚠, a warning line names the resource, and the proposals are flagged in the planning list. They stay in the scenario, so the assumption can be tested.
+- **Session:** retirements and proposals are kept per country in `sessionStorage` (wrapped in try/catch; without storage the app works, the plan just isn't kept after a reload).
+- **Replaced:** the area-based "Add new solar / onshore wind / offshore wind" controls (D46, D62). Concrete proposals are the one way to add generation, so the solid "new build" land on the map no longer appears; the hatched potential land remains.
+- **Theory:** a what-if workflow (Munzner: *produce* / *derive*; Shneiderman: details on demand, with a reversible scenario and undo via restore). Direct manipulation on the map for location, a form for the attributes, and immediate feedback in linked views (map, KPIs, balance, Potential flags). Flagging instead of blocking keeps the advisor in control of the assumptions.
 
 ## Explanations removed from UI (for report)
 

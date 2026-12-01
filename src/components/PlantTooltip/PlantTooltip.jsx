@@ -37,7 +37,7 @@ export default function PlantTooltip({ plant, x, y, inBasket }) {
         {cf ? formatPct(cf.value) : 'no data'}
         {cf?.outOfRange && <span className="badge is-warning" title="A capacity factor must lie between 0% and 100%">⚠ outside 0–100%</span>}
       </TooltipRow>
-      {inBasket && <div className="tooltip-note">In the phase-out basket</div>}
+      {inBasket && <div className="tooltip-note">Retired in the plan</div>}
     </Tooltip>
   );
 }

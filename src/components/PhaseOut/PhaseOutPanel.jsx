@@ -1,5 +1,8 @@
 /**
- * Phase-out plan (M4): T2 live impact readout + T5 system balance.
+ * Phase-out plan (M4, D69): a scenario of RETIREMENTS (map click, plant search,
+ * fuel shortcuts; restore one or all) and PROPOSED plants (name, technology,
+ * MW, assumed CF, placed on the map), compared on the 2017 baseline.
+ * Earlier header notes (M4):
  *
  *   1. Impact figures for the basket (in this country): MW retired and share of
  *      national fossil capacity; 2017 GWh affected, split Reported / Estimated;
@@ -15,10 +18,11 @@
  * (task analysis: "never output a black-box automated ranking").
  * Every number is a sum of recorded or WRI-estimated values, labelled as such.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { useData, useOwid, usePlants, useRenewables } from '../../state/data.jsx';
-import { computeNewBuild, computePotential, sharesAfterPlan } from '../../data/potential.js';
+import { computePotential } from '../../data/potential.js';
+import { TECHNOLOGIES, TECH_BY_KEY, headroom, planBalance, proposalTwh, techColor } from '../../data/plan.js';
 import { FUEL_GROUPS } from '../../data/fuel.js';
 import { REFERENCE_YEAR } from '../../data/derive.js';
 import { useSelection } from '../../state/selection.jsx';
@@ -27,7 +31,7 @@ import { readTokens } from '../../design/tokens.js';
 import { FUEL_BY_KEY } from '../../data/fuel.js';
 import { generationForTotals, plantAge } from '../../data/derive.js';
 import { coverage, summarizeBasket, systemBalance } from '../../data/basket.js';
-import { formatInt, formatMw, formatPct, formatTwh, plural } from '../../lib/format.js';
+import { formatInt, formatLonLat, formatMw, formatPct, formatTwh, plural } from '../../lib/format.js';
 import Info from '../Info/Info.jsx';
 import './PhaseOut.css';
 
@@ -52,166 +56,141 @@ function PhaseOut({ iso3, presenting }) {
     const i = owid.years.indexOf(year);
     return i < 0 ? null : owid[k]?.[i] ?? null;
   };
-  // The plan's NEW renewables (default none), capped at the remaining potential.
-  const current = { solar: owidAt('solarTwh'), wind: owidAt('windTwh') };
-  const newBuild = useMemo(
-    () => computeNewBuild(renewables, country.offshore, state.assumptions, state.newBuild, potential, current),
-    [renewables, country.offshore, state.assumptions, state.newBuild, potential, current.solar, current.wind], // eslint-disable-line react-hooks/exhaustive-deps
-  );
   const ids = useMemo(() => new Set(state.basket.filter((b) => b.iso3 === iso3).map((b) => b.id)), [state.basket, iso3]);
-  const basket = useMemo(() => plants.filter((p) => ids.has(p.id)), [plants, ids]);
-  const summary = useMemo(() => summarizeBasket(basket, country, owid), [basket, country, owid]);
+  const retired = useMemo(() => plants.filter((p) => ids.has(p.id)), [plants, ids]);
+  const proposals = state.proposals[iso3] ?? [];
+  const summary = useMemo(() => summarizeBasket(retired, country, owid), [retired, country, owid]);
+  const plan = planBalance(retired, proposals, owidAt);
+  const room = headroom(potential, { solar: owidAt('solarTwh'), wind: owidAt('windTwh') }, proposals);
   const cov = useMemo(() => coverage(country, owid), [country, owid]);
-  const basketByKind = useMemo(() => {
-    const out = { fossil: 0, renewable: 0, other: 0 };
-    for (const p of basket) {
-      const g = generationForTotals(p).gwh ?? 0;
-      const kind = FUEL_BY_KEY.get(p.group).kind;
-      out[kind === 'fossil' ? 'fossil' : kind === 'renewable' ? 'renewable' : 'other'] += g / 1000;
-    }
-    return out;
-  }, [basket]);
-  const shares = owid ? sharesAfterPlan(owidAt, basketByKind, newBuild.total) : null;
   const fossilByGroup = useMemo(
     () => FUEL_GROUPS.filter((g) => g.kind === 'fossil').map((g) => ({ ...g, ids: plants.filter((p) => p.group === g.key).map((p) => p.id) })).filter((g) => g.ids.length),
     [plants],
   );
   const balance = useMemo(() => systemBalance(owid), [owid]);
-  const elsewhere = state.basket.length - ids.size;
+  const demand = balance?.demand ?? null;
+  const empty = !retired.length && !proposals.length;
 
   return (
     <div className={presenting ? 'phaseout is-presenting' : 'phaseout'}>
-      {!presenting && (!summary.count || elsewhere > 0) && (
-        <p className="phaseout-intro">
-          {!summary.count && 'No plants selected yet'}
-          {elsewhere > 0 && <span className="muted">{summary.count ? '' : ' · '}+{plural(elsewhere, 'plant')} in other countries</span>}
-        </p>
-      )}
-
-      {!presenting && fossilByGroup.length > 0 && (
-        <div className="quick-add" role="group" aria-label="Add all plants of one fuel to the basket">
-          <span>Add all:</span>
-          {fossilByGroup.map((g) => {
-            const all = g.ids.every((id) => ids.has(id));
-            return (
-              <button key={g.key} type="button" className={all ? 'chip-button is-on' : 'chip-button'} aria-pressed={all}
-                onClick={() => (all ? g.ids.forEach((id) => actions.removeFromBasket(id)) : actions.addManyToBasket(g.ids, iso3))}>
-                <span className="swatch" style={{ background: g.color }} aria-hidden="true" />
-                {g.label} ({g.ids.length})
-              </button>
-            );
-          })}
-          {fossilByGroup.length > 1 && (
-            <button type="button" className="chip-button"
-              onClick={() => actions.addManyToBasket(fossilByGroup.flatMap((g) => g.ids), iso3)}>
-              All fossil
-            </button>
-          )}
-        </div>
-      )}
-
-      <dl className="kpis" aria-label="Phase-out impact">
-        <div>
-          <dt>Capacity retired</dt>
-          <dd>{formatMw(summary.mw)}</dd>
-          <dd className="kpi-sub">{pct(summary.shareOfFossilCapacity)} of fossil capacity</dd>
-        </div>
-        <div>
-          <dt>
-            {summary.year} generation affected
-            {summary.overNational.length > 0 && (
-              <Info label="Basket exceeds the national total">
-                {summary.overNational.map((f) => `${f.label}: ${f.basketTwh.toFixed(1)} TWh in the basket vs. ${f.nationalTwh.toFixed(1)} TWh national (OWID)`).join('; ')}.
-                Plant-level values (partly WRI estimates) exceed the national figure, so read the shares as approximate.
-              </Info>
-            )}
-          </dt>
-          <dd>
-            {formatTwh(summary.gen.reported + summary.gen.estimated)}
-            {summary.overNational.length > 0 && <span className="kpi-flag"> ⚠ above national</span>}
-          </dd>
-          <dd className="kpi-sub">
-            <span className="kpi-pair"><span className="badge is-reported">Reported</span> {formatTwh(summary.gen.reported)}</span>{' '}
-            <span className="kpi-pair"><span className="badge is-estimated">Estimated</span> {formatTwh(summary.gen.estimated)}</span>
-          </dd>
-        </div>
-        <div>
-          <dt>Share of fossil generation</dt>
-          <dd>{pct(summary.shareOfFossilGeneration)}</dd>
-          <dd className="kpi-sub">of national coal + oil + gas TWh, {summary.year}</dd>
-        </div>
-        <div>
-          <dt>Share of demand</dt>
-          <dd>{pct(summary.shareOfDemand)}</dd>
-          <dd className="kpi-sub">to be replaced by other supply</dd>
-        </div>
-      </dl>
-      {(summary.gen.missing > 0 || summary.gen.capped > 0 || summary.nonFossilCount > 0) && (
-        <p className="legend-note">
-          {[
-            summary.gen.missing > 0 && `${plural(summary.gen.missing, 'plant')} without ${summary.year} data (not in TWh)`,
-            summary.gen.capped > 0 && `⚠ ${summary.gen.capped} ${summary.gen.capped === 1 ? 'value' : 'values'} capped at 100% CF`,
-            summary.nonFossilCount > 0 && `${plural(summary.nonFossilCount, 'non-fossil plant')} (MW only)`,
-          ].filter(Boolean).join(' · ')}
-        </p>
-      )}
-
       {!presenting && (
-        <NewBuildControls country={country} renewables={renewables} potential={potential} newBuild={newBuild} nb={state.newBuild} actions={actions} />
+        <section className="phaseout-section plan-retire" aria-label="Retire plants">
+          <h3 className="legend-title">Retire plants</h3>
+          <PlantFinder plants={plants} ids={ids} iso3={iso3} actions={actions} />
+          {fossilByGroup.length > 0 && (
+            <div className="quick-add" role="group" aria-label="Retire all plants of one fuel">
+              <span>All:</span>
+              {fossilByGroup.map((g) => {
+                const all = g.ids.every((id) => ids.has(id));
+                return (
+                  <button key={g.key} type="button" className={all ? 'chip-button is-on' : 'chip-button'} aria-pressed={all}
+                    onClick={() => (all ? g.ids.forEach((id) => actions.removeFromBasket(id)) : actions.addManyToBasket(g.ids, iso3))}>
+                    <span className="swatch" style={{ background: g.color }} aria-hidden="true" />
+                    {g.label} ({g.ids.length})
+                  </button>
+                );
+              })}
+              {fossilByGroup.length > 1 && (
+                <button type="button" className="chip-button" onClick={() => actions.addManyToBasket(fossilByGroup.flatMap((g) => g.ids), iso3)}>
+                  All fossil
+                </button>
+              )}
+            </div>
+          )}
+        </section>
       )}
 
-      <section className="phaseout-section">
-        <h3 className="legend-title">
-          Energy balance <span className="legend-channel">annual TWh</span>
-          <Info label="What this chart does and does not show">
-            Annual energy only: solar and wind vary by hour and season, so replacing fossil plants also needs storage, grid capacity and backup.
-            The renewables share assumes total generation stays at the {REFERENCE_YEAR} level; any gap must come from imports, remaining plants, storage or lower demand.
-          </Info>
-        </h3>
-        {shares && (
-          <p className="shift-lede">
-            Renewables share of {REFERENCE_YEAR} electricity: <strong>{Math.round(shares.before.renewables * 100)}% → {Math.round(shares.after.renewables * 100)}%</strong> with this plan
-            {shares.shortfallTwh > 0.05 && <> · <strong>{shares.shortfallTwh.toFixed(1)} TWh</strong> not replaced</>}
-          </p>
-        )}
-        <BalanceCheck
-          basket={summary.gen}
-          newBuild={newBuild}
-          demand={balance?.demand ?? null}
-          year={summary.year}
-        />
-      </section>
+      {empty && !presenting ? (
+        <p className="phaseout-intro">No plants retired or proposed yet</p>
+      ) : (
+        <>
+          <dl className="kpis plan-kpis" aria-label="Plan balance">
+            <div>
+              <dt>Retired capacity</dt>
+              <dd>{formatMw(plan.retiredMw)}</dd>
+              <dd className="kpi-sub">{plural(retired.length, 'plant')} · {pct(summary.shareOfFossilCapacity)} of fossil</dd>
+            </div>
+            <div>
+              <dt>
+                Generation lost ({REFERENCE_YEAR})
+                {summary.overNational.length > 0 && (
+                  <Info label="Retired generation exceeds the national total">
+                    {summary.overNational.map((f) => `${f.label}: ${f.basketTwh.toFixed(1)} TWh retired vs. ${f.nationalTwh.toFixed(1)} TWh national (OWID)`).join('; ')}.
+                    Plant-level values (partly WRI estimates) exceed the national figure, so read the balance as approximate.
+                  </Info>
+                )}
+              </dt>
+              <dd>
+                {formatTwh(plan.lostTwh * 1000)}
+                {summary.overNational.length > 0 && <span className="kpi-flag"> ⚠ above national</span>}
+              </dd>
+              <dd className="kpi-sub">
+                <span className="kpi-pair"><span className="badge is-reported">Reported</span> {formatTwh(plan.lost.reported * 1000)}</span>{' '}
+                <span className="kpi-pair"><span className="badge is-estimated">Estimated</span> {formatTwh(plan.lost.estimated * 1000)}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Added capacity</dt>
+              <dd>{formatMw(plan.added.mw)}</dd>
+              <dd className="kpi-sub">{plural(proposals.length, 'proposed plant')}</dd>
+            </div>
+            <div>
+              <dt>New generation</dt>
+              <dd>{formatTwh(plan.added.twh * 1000)}<span className="kpi-unit">/yr</span></dd>
+              <dd className="kpi-sub">MW × CF × 8,760 h</dd>
+            </div>
+            <div className={plan.net < -0.05 ? 'is-shortfall' : ''}>
+              <dt>{plan.net < -0.05 ? 'Shortfall' : plan.net > 0.05 ? 'Surplus' : 'Balance'}</dt>
+              <dd>{formatTwh(Math.abs(plan.net) * 1000)}<span className="kpi-unit">/yr</span></dd>
+              <dd className="kpi-sub">{demand ? `${pct(Math.abs(plan.net) / demand)} of ${REFERENCE_YEAR} demand` : ' '}</dd>
+            </div>
+            <div>
+              <dt>National generation</dt>
+              <dd>{plan.generation.before == null ? '–' : `${formatInt(plan.generation.before)} → ${formatInt(plan.generation.after)}`}<span className="kpi-unit"> TWh</span></dd>
+              <dd className="kpi-sub">{REFERENCE_YEAR} → after the plan</dd>
+            </div>
+          </dl>
+          {(plan.lost.missing > 0 || plan.lost.capped > 0) && (
+            <p className="legend-note">
+              {[
+                plan.lost.missing > 0 && `⚠ ${plural(plan.lost.missing, 'retired plant')} without ${REFERENCE_YEAR} generation (not in TWh)`,
+                plan.lost.capped > 0 && `⚠ ${plan.lost.capped} ${plan.lost.capped === 1 ? 'value' : 'values'} capped at 100% CF`,
+              ].filter(Boolean).join(' · ')}
+            </p>
+          )}
+        </>
+      )}
 
-      {!presenting && <section className="phaseout-section">
-        <h3 className="legend-title">Remaining capacity by fuel <span className="legend-channel">bar = remaining · outline = retired</span></h3>
-        <RemainingBars rows={summary.remaining} />
-      </section>}
+      {!presenting && <ProposalSection iso3={iso3} proposals={proposals} room={room} placement={state.placement} actions={actions} country={country} />}
 
-      {!presenting && <section className="phaseout-section">
-        <h3 className="legend-title">System balance, {summary.year} <span className="legend-channel">TWh · Our World in Data</span></h3>
-        {balance ? <BalanceChart balance={balance} basketTwh={(summary.gen.reported + summary.gen.estimated) / 1000} note={!presenting} /> : <p className="legend-note">No OWID electricity data for {country.name}.</p>}
-      </section>}
+      {!empty && (
+        <section className="phaseout-section">
+          <h3 className="legend-title">
+            Energy balance <span className="legend-channel">annual TWh, {REFERENCE_YEAR} baseline</span>
+            <Info label="What this chart does and does not show">
+              Annual energy only: solar and wind vary by hour and season, so replacing fossil plants also needs storage, grid capacity and backup.
+              After the plan = {REFERENCE_YEAR} national generation − retired + proposed output; a shortfall must come from imports, remaining plants or lower demand.
+            </Info>
+          </h3>
+          {plan.renewablesShare && (
+            <p className="shift-lede">
+              Renewables share: <strong>{Math.round(plan.renewablesShare.before * 100)}% → {Math.round(plan.renewablesShare.after * 100)}%</strong>
+              {plan.fossilShare && <> · fossil <strong>{Math.round(plan.fossilShare.before * 100)}% → {Math.round(plan.fossilShare.after * 100)}%</strong></>}
+              {plan.gapShare > 0.005 && <> · not covered <strong>{Math.round(plan.gapShare * 100)}%</strong></>}
+            </p>
+          )}
+          <BalanceCheck lost={plan.lost} added={plan.added} demand={demand} />
+        </section>
+      )}
 
-      {/* In presentation the coverage figure is in the country header ("Coverage 2017"). */}
-      {!presenting && <section className="phaseout-section coverage-indicator" aria-live="polite">
-        <h3 className="legend-title">Database coverage <span className="legend-channel">{summary.year} generation</span></h3>
-        {cov ? (
-          <p>
-            <strong>{pct(cov.ratio)}</strong> ({formatTwh(cov.reported * 1000 + cov.estimated * 1000)} of {formatTwh(cov.national * 1000)}) · reported only {pct(cov.reportedRatio)}
-          </p>
-        ) : (
-          <p className="legend-note">Not available</p>
-        )}
-      </section>}
-
-      {!presenting && basket.length > 0 && (
+      {!presenting && retired.length > 0 && (
         <section className="phaseout-section basket-list-section">
           <h3 className="legend-title">
-            Basket ({basket.length}){' '}
-            <button type="button" className="link-button" onClick={() => actions.clearBasket(iso3)}>clear all</button>
+            Retired plants ({retired.length}){' '}
+            <button type="button" className="link-button" onClick={() => actions.clearBasket(iso3)}>restore all</button>
           </h3>
           <ul className="basket-list">
-            {basket.map((p) => {
+            {retired.map((p) => {
               const g = generationForTotals(p);
               const age = plantAge(p);
               return (
@@ -220,17 +199,152 @@ function PhaseOut({ iso3, presenting }) {
                   <span className="basket-name" title={p.name}>{p.name}</span>
                   <span className="basket-meta">
                     {formatMw(p.mw)} · {age == null ? 'age unknown' : age < 0 ? 'after 2017' : `${age} yr`} ·{' '}
-                    {g.gwh == null ? 'no gen.' : `${formatInt(g.gwh)} GWh`}
+                    {g.gwh == null ? <span className="kpi-flag">⚠ no {REFERENCE_YEAR} data</span> : `${formatInt(g.gwh)} GWh`}
                     {g.source === 'estimated' && <abbr className="est" title="Estimated by WRI">E</abbr>}
                   </span>
-                  <button type="button" className="chip-remove" aria-label={`Remove ${p.name} from the basket`} onClick={() => actions.removeFromBasket(p.id)}>×</button>
+                  <button type="button" className="link-button restore" aria-label={`Restore ${p.name}`} onClick={() => actions.removeFromBasket(p.id)}>restore</button>
                 </li>
               );
             })}
           </ul>
         </section>
       )}
+
+      {!presenting && <section className="phaseout-section">
+        <h3 className="legend-title">Remaining capacity by fuel <span className="legend-channel">bar = remaining · outline = retired</span></h3>
+        <RemainingBars rows={summary.remaining} />
+      </section>}
+
+      {!presenting && <section className="phaseout-section">
+        <h3 className="legend-title">System balance, {REFERENCE_YEAR} <span className="legend-channel">TWh · Our World in Data</span></h3>
+        {balance ? <BalanceChart balance={balance} basketTwh={plan.lostTwh} note={!presenting} /> : <p className="legend-note">No OWID electricity data for {country.name}.</p>}
+      </section>}
+
+      {!presenting && <section className="phaseout-section coverage-indicator" aria-live="polite">
+        <h3 className="legend-title">Database coverage <span className="legend-channel">{REFERENCE_YEAR} generation</span></h3>
+        {cov ? (
+          <p>
+            <strong>{pct(cov.ratio)}</strong> ({formatTwh(cov.reported * 1000 + cov.estimated * 1000)} of {formatTwh(cov.national * 1000)}) · reported only {pct(cov.reportedRatio)}
+          </p>
+        ) : (
+          <p className="legend-note">Not available</p>
+        )}
+      </section>}
     </div>
+  );
+}
+
+/** Find plants by name or fuel and retire / restore them (T2). */
+function PlantFinder({ plants, ids, iso3, actions }) {
+  const [q, setQ] = useState('');
+  const term = q.trim().toLowerCase();
+  const matches = useMemo(() => {
+    if (term.length < 2) return [];
+    return plants.filter((p) => p.name.toLowerCase().includes(term) || FUEL_BY_KEY.get(p.group).label.toLowerCase().startsWith(term) || p.fuel.toLowerCase().startsWith(term));
+  }, [plants, term]);
+  const shown = matches.slice(0, 6); // plants arrive sorted by capacity, largest first
+  const notRetired = matches.filter((p) => !ids.has(p.id));
+  return (
+    <div className="plant-finder">
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a plant by name or fuel" aria-label="Find plants to retire by name or fuel" />
+      {term.length >= 2 && (
+        <div className="finder-results" aria-live="polite">
+          {!matches.length && <p className="legend-note">No matching plants</p>}
+          <ul>
+            {shown.map((p) => {
+              const on = ids.has(p.id);
+              return (
+                <li key={p.id} onPointerEnter={() => actions.setHoveredPlant(p.id)} onPointerLeave={() => actions.setHoveredPlant(null)}>
+                  <span className="swatch" style={{ background: FUEL_BY_KEY.get(p.group).color }} aria-hidden="true" />
+                  <span className="basket-name" title={p.name}>{p.name}</span>
+                  <span className="basket-meta">{formatMw(p.mw)}</span>
+                  <button type="button" className={on ? 'link-button restore' : 'link-button'} onClick={() => actions.toggleBasket(p.id, iso3)}>
+                    {on ? 'restore' : 'retire'}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {matches.length > shown.length && (
+            <p className="legend-note">
+              +{formatInt(matches.length - shown.length)} more ·{' '}
+              <button type="button" className="link-button" disabled={!notRetired.length} onClick={() => actions.addManyToBasket(notRetired.map((p) => p.id), iso3)}>
+                retire all {formatInt(matches.length)}
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Proposed new plants: the form, the placement state and the list (D69). */
+function ProposalSection({ iso3, proposals, room, placement, actions, country }) {
+  const [tech, setTech] = useState('solar');
+  const [name, setName] = useState('');
+  const [mw, setMw] = useState(100);
+  const [cf, setCf] = useState(Math.round(TECH_BY_KEY.get('solar').cf * 100));
+  const placingHere = placement?.iso3 === iso3;
+  const valid = mw > 0 && cf > 0 && cf <= 100;
+  const t = TECH_BY_KEY.get(tech);
+  const twh = valid ? (mw * (cf / 100) * 8760) / 1e6 : null;
+  return (
+    <section className="phaseout-section proposals" aria-label="Proposed plants">
+      <h3 className="legend-title">Proposed plants</h3>
+      <form
+        className="proposal-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!valid || placingHere) return;
+          const n = proposals.filter((p) => p.tech === tech).length + 1;
+          actions.startPlacement(iso3, { name: name.trim() || `${t.label} ${n}`, tech, mw: +mw, cf: cf / 100 });
+          setName('');
+        }}
+      >
+        <label className="pf-name"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${t.label} ${proposals.filter((p) => p.tech === tech).length + 1}`} maxLength={60} /></label>
+        <label className="pf-tech">
+          <span>Technology</span>
+          <select value={tech} onChange={(e) => { setTech(e.target.value); setCf(Math.round(TECH_BY_KEY.get(e.target.value).cf * 100)); }}>
+            {TECHNOLOGIES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </select>
+        </label>
+        <label className="pf-num"><span>Capacity (MW)</span><input type="number" min={1} step={1} value={mw} onChange={(e) => setMw(+e.target.value)} /></label>
+        <label className="pf-num"><span>Capacity factor (%)</span><input type="number" min={1} max={100} step={1} value={cf} onChange={(e) => setCf(+e.target.value)} /></label>
+        <div className="pf-actions">
+          <span className="pf-preview">{twh != null ? `${twh.toFixed(2)} TWh/yr` : 'check MW and CF'}</span>
+          <button type="submit" className="chip-button is-primary" disabled={!valid || placingHere}>Add plant</button>
+        </div>
+      </form>
+      {placingHere && (
+        <p className="placing-note" role="status">
+          Placing <strong>{placement.draft.name}</strong> on the map
+          <button type="button" className="link-button" onClick={actions.cancelPlacement}>cancel</button>
+        </p>
+      )}
+      {proposals.length > 0 && (
+        <ul className="basket-list proposal-list">
+          {proposals.map((p) => {
+            const tk = TECH_BY_KEY.get(p.tech);
+            const flagged = tk.resource && room[tk.resource]?.exceeds;
+            return (
+              <li key={p.id}>
+                <span className="diamond" style={{ background: techColor(p.tech) }} aria-hidden="true" />
+                <span className="basket-name" title={p.name}>{p.name}</span>
+                <span className="basket-meta">
+                  {tk.label} · {formatMw(p.mw)} · CF {Math.round(p.cf * 100)}% · <strong>{proposalTwh(p).toFixed(2)} TWh/yr</strong>
+                  <br />
+                  {formatLonLat([p.lon, p.lat])}{p.offshore ? ' (schematic, offshore)' : ''}
+                  {flagged && <span className="kpi-flag" title={`Proposed ${tk.resource === 'solar' ? 'solar' : tk.resource === 'offshore' ? 'offshore wind' : 'onshore wind'} exceeds the estimated headroom (Potential tab)`}> ⚠ above headroom</span>}
+                </span>
+                <button type="button" className="chip-remove" aria-label={`Remove proposal ${p.name}`} onClick={() => actions.removeProposal(iso3, p.id)}>×</button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {country.offshore == null && tech === 'offshore' && <p className="legend-note">No offshore potential in the data for this country</p>}
+    </section>
   );
 }
 
@@ -349,140 +463,66 @@ function BalanceChart({ balance, basketTwh, note = true }) {
 }
 
 /**
- * Energy balance check (T2): the basket's 2017 generation (reported vs.
- * estimated) against the new solar + wind generation the CURRENT potential
- * sliders imply, on one linear TWh axis, with demand as reference. Axis sized
- * to the larger of demand and the basket; a larger renewable figure is broken.
+ * Energy balance (D69): generation lost from the retired plants (2017; reported
+ * solid, WRI-estimated hatched) against the proposed plants' annual output
+ * (stacked by technology, fuel colours), on one linear TWh axis with demand.
  */
-function BalanceCheck({ basket, newBuild, demand, year }) {
+function BalanceCheck({ lost, added, demand }) {
   const ref = useRef(null);
   const svgRef = useRef(null);
   const { width } = useSize(ref);
   const tokens = useMemo(() => readTokens(['color-ink', 'color-ink-muted', 'color-surface']), []);
-  // Only what the plan BUILDS (Phase-out tab controls), never the theoretical potential.
-  const solar = newBuild.solar.twh;
-  const wind = newBuild.wind.twh;
-  const off = newBuild.offshore.twh;
-  const renew = solar + wind + off;
-  const basketTwh = (basket.reported + basket.estimated) / 1000;
+  const lostTwh = lost.reported + lost.estimated;
   const ROW = 26;
   const LABEL = 112;
-  const VALUE = 74;
-
+  const VALUE = 78;
   useEffect(() => {
     if (!width) return;
     const svg = d3.select(svgRef.current).attr('width', width).attr('height', 2 * ROW + 48);
     svg.selectAll('*').remove();
-    const xMax = Math.max(demand ? demand * 1.15 : 0, basketTwh * 1.3, 1);
+    const xMax = Math.max(demand ? demand * 1.1 : 0, lostTwh * 1.15, added.twh * 1.15, 1);
     const x = d3.scaleLinear().domain([0, xMax]).nice().range([LABEL, width - VALUE]);
     const top = 16;
-    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${top + 2 * ROW})`)
-      .call(d3.axisBottom(x).ticks(4).tickSize(-(2 * ROW)).tickSizeOuter(0));
-    svg.append('text').attr('class', 'ax-title').attr('x', width - VALUE).attr('y', top + 2 * ROW + 30).attr('text-anchor', 'end').text(`TWh per year (${year} for the basket)`);
+    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${top + 2 * ROW})`).call(d3.axisBottom(x).ticks(4).tickSize(-(2 * ROW)).tickSizeOuter(0));
+    svg.append('text').attr('class', 'ax-title').attr('x', width - VALUE).attr('y', top + 2 * ROW + 30).attr('text-anchor', 'end').text('TWh per year');
     const H = ROW - 8;
     const label = (i, t) => svg.append('text').attr('class', 'bal-label').attr('x', 0).attr('y', top + i * ROW + ROW / 2).attr('dy', '0.35em').text(t);
     const value = (i, t) => svg.append('text').attr('class', 'bal-value').attr('x', width - VALUE + 4).attr('y', top + i * ROW + ROW / 2).attr('dy', '0.35em').text(t);
     const seg = (i, from, to, fill, opts = {}) => {
-      const x0 = x(Math.min(from, xMax));
-      const x1 = x(Math.min(to, xMax));
+      const x0 = x(from);
+      const x1 = x(to);
       if (x1 <= x0) return;
       svg.append('rect').attr('x', x0).attr('y', top + i * ROW + 4).attr('height', H).attr('width', x1 - x0)
         .attr('fill', fill).attr('stroke', opts.stroke ?? tokens['color-surface']).attr('stroke-width', opts.sw ?? 0.75).attr('stroke-dasharray', opts.dash ?? null);
     };
-    // (a) Basket: reported solid, estimated dashed outline + hatch (same convention as the badges).
-    label(0, 'Basket plants');
-    seg(0, 0, basket.reported / 1000, tokens['color-ink-muted']);
-    seg(0, basket.reported / 1000, basketTwh, 'url(#est-hatch)', { stroke: tokens['color-ink-muted'], sw: 1, dash: '3 2' });
-    value(0, `${basketTwh.toFixed(1)} TWh`);
-    // (b) New renewables at the current slider settings, in the fuel colours.
-    label(1, 'New solar + wind');
-    const wc = FUEL_BY_KEY.get('wind').color;
-    seg(1, 0, solar, FUEL_BY_KEY.get('solar').color);
-    seg(1, solar, solar + wind, wc);
-    seg(1, solar + wind, renew, wc, { stroke: tokens['color-ink-muted'], sw: 0.75, dash: '2 2' });
-    if (renew > xMax) {
-      const bx = x(xMax) - 12;
-      for (const dx of [0, 5]) svg.append('line').attr('x1', bx + dx - 3).attr('x2', bx + dx + 3).attr('y1', top + ROW + 4 + H + 2).attr('y2', top + ROW + 2).attr('stroke', tokens['color-surface']).attr('stroke-width', 2.5);
+    label(0, 'Retired plants');
+    seg(0, 0, lost.reported, tokens['color-ink-muted']);
+    seg(0, lost.reported, lostTwh, 'url(#est-hatch)', { stroke: tokens['color-ink-muted'], sw: 1, dash: '3 2' });
+    value(0, `${lostTwh.toFixed(1)} TWh`);
+    label(1, 'Proposed plants');
+    let acc = 0;
+    for (const t of TECHNOLOGIES) {
+      const v = added.byTech[t.key] ?? 0;
+      if (!v) continue;
+      seg(1, acc, acc + v, techColor(t.key), t.key === 'offshore' ? { stroke: tokens['color-ink-muted'], dash: '2 2' } : {});
+      acc += v;
     }
-    value(1, `${renew > xMax ? '⫽ ' : ''}${formatInt(renew)} TWh`);
+    value(1, `${added.twh.toFixed(1)} TWh`);
     if (demand) {
       svg.append('line').attr('x1', x(demand)).attr('x2', x(demand)).attr('y1', top - 2).attr('y2', top + 2 * ROW).attr('stroke', tokens['color-ink']).attr('stroke-width', 2);
       svg.append('text').attr('class', 'bal-value').attr('x', x(demand)).attr('y', top - 5).attr('text-anchor', 'middle').text(`demand ${Math.round(demand)} TWh`);
     }
-  }, [width, basket, basketTwh, solar, wind, off, renew, demand, year, tokens]);
-
+  }, [width, lost, lostTwh, added, demand, tokens]);
   return (
     <div ref={ref} className="balance-chart">
-      <svg ref={svgRef} role="img" aria-label={`Basket plants generated ${basketTwh.toFixed(1)} TWh in ${year}; new solar and wind at the current assumptions would generate ${formatInt(renew)} TWh per year; demand ${demand == null ? 'unknown' : Math.round(demand)} TWh.`}>
+      <svg ref={svgRef} role="img" aria-label={`Retired plants generated ${lostTwh.toFixed(1)} TWh in 2017; proposed plants would generate ${added.twh.toFixed(1)} TWh per year; demand ${demand == null ? 'unknown' : Math.round(demand)} TWh.`}>
         <defs>
           <pattern id="est-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <line x1="0" y1="0" x2="0" y2="4" stroke="#6a6e76" strokeWidth="1.2" />
           </pattern>
         </defs>
       </svg>
-      <p className="legend-note">
-        {renew > 0 && basketTwh > 0 && (renew >= basketTwh
-          ? `New solar + wind = ${fmtX(renew / basketTwh)} the basket’s ${year} generation · `
-          : `New solar + wind replaces ${formatPct(renew / basketTwh)} of the basket’s ${year} generation · `)}
-        {renew > 0 && `solar ${formatInt(solar)} · onshore ${formatInt(wind)} · offshore ${formatInt(off)} TWh · `}
-        Basket: solid = reported, hatched = estimated
-      </p>
+      <p className="legend-note">Retired: solid = reported, hatched = estimated · proposed: fuel colour, offshore dashed</p>
     </div>
-  );
-}
-
-const fmtX = (v) => (v >= 10 ? `${formatInt(v)}×` : `${v.toFixed(1)}×`);
-
-/**
- * New renewables in the plan (default: none). Solar and onshore wind are set
- * as km² of new land (best land first, within the potential land of the
- * Potential tab); offshore as GW (within the EEZ potential). New generation is
- * capped at the remaining potential (potential − current generation).
- */
-function NewBuildControls({ country, renewables, potential, newBuild, nb, actions }) {
-  const rows = [
-    { key: 'solar', label: 'solar', unit: 'km²', max: potential.solar?.areaKm2 ?? 0, res: newBuild.solar, rem: newBuild.remaining.solar, record: renewables?.solar },
-    { key: 'wind', label: 'onshore wind', unit: 'km²', max: potential.wind?.areaKm2 ?? 0, res: newBuild.wind, rem: newBuild.remaining.wind, record: renewables?.wind },
-    { key: 'offshore', label: 'offshore wind', unit: 'GW', max: newBuild.remaining.offshoreGw, res: newBuild.offshore, rem: null },
-  ];
-  return (
-    <section className="phaseout-section new-build" aria-label="New renewables in the plan">
-      <h3 className="legend-title">New renewables in the plan</h3>
-      {rows.map((r) => {
-        const on = nb[r.key] > 0;
-        const unavailable = r.max <= 0 || (r.rem != null && r.rem <= 0);
-        const step = r.unit === 'GW' ? 0.1 : Math.max(1, Math.round(r.max / 200));
-        return (
-          <div key={r.key} className={on ? 'nb-row is-on' : 'nb-row'}>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={on}
-                disabled={unavailable && !on}
-                onChange={(e) => actions.setNewBuild(r.key, e.target.checked ? Math.max(step, Math.round(r.max * 0.1 / step) * step) : 0)}
-              />
-              Add new {r.label}
-            </label>
-            {on && (
-              <span className="nb-controls">
-                <input type="range" min={0} max={r.max} step={step} value={Math.min(nb[r.key], r.max)} aria-label={`New ${r.label} in ${r.unit}`}
-                  onChange={(e) => actions.setNewBuild(r.key, +e.target.value)} />
-                <input type="number" min={0} max={r.max} step={step} value={r.unit === 'GW' ? nb[r.key] : Math.round(nb[r.key])}
-                  aria-label={`New ${r.label} in ${r.unit}, exact value`}
-                  onChange={(e) => actions.setNewBuild(r.key, Math.min(r.max, +e.target.value || 0))} />
-                <span>{r.unit}</span>
-              </span>
-            )}
-            <span className="nb-result">
-              {on
-                ? <>{r.unit === 'km²' ? `${formatInt(r.res.gw)} GW → ` : ''}<strong>{r.res.twh.toFixed(1)} TWh/yr</strong>{r.res.capped ? ' (capped at potential)' : ''}</>
-                : unavailable
-                  ? r.key === 'offshore' && !country.offshore ? 'no offshore potential' : 'no remaining potential'
-                  : ''}
-            </span>
-          </div>
-        );
-      })}
-    </section>
   );
 }

@@ -13,7 +13,7 @@
  * all would shrink every chart below readable size.
  * Pattern: WAI-ARIA tabs (arrow keys move between tabs, automatic activation).
  */
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { useSelection } from '../../state/selection.jsx';
 import PlantScatter from '../PlantScatter/PlantScatter.jsx';
 import CountryComparison from '../CountryComparison/CountryComparison.jsx';
@@ -29,10 +29,11 @@ const TABS = [
 ];
 
 export default function AnalysisPanel() {
-  const { state } = useSelection();
-  const [tab, setTab] = useState('potential');
+  const { state, actions } = useSelection();
+  const tab = state.tab; // shared: the map's "Planning" button opens the plan
+  const setTab = actions.setTab;
   const refs = useRef({});
-  const inBasket = state.basket.filter((b) => b.iso3 === state.main).length;
+  const inBasket = state.basket.filter((b) => b.iso3 === state.main).length + (state.proposals[state.main]?.length ?? 0);
 
   function onKeyDown(e) {
     const i = TABS.findIndex((t) => t.key === tab);

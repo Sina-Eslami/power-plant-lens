@@ -26,7 +26,8 @@ import * as d3 from 'd3';
 import { useSize } from '../../hooks/useSize.js';
 import { readTokens } from '../../design/tokens.js';
 import { R_MAX, fuelColor } from './encoding.js';
-import { drawPlants, plantAt, projectPlants } from './plantLayer.js';
+import { drawPlants, drawProposals, plantAt, projectPlants } from './plantLayer.js';
+import { techColor } from '../../data/plan.js';
 import { areaCutoff, codeToValue, decodeResource, drawLayer, paint, sampleScreen } from './resourceLayer.js';
 
 const MAX_ZOOM = 64;
@@ -62,6 +63,7 @@ const PlantMap = forwardRef(function PlantMap(
     resource = null, // { record, ramp, classOf, potShare, newShare, format } or null (only used on the interactive map)
     onHoverPlant, onClickPlant, onActivate, onAnnounce,
     comparison = [], hoveredCountry = null, onHoverCountry, onClickCountry, recentreLabel = 'Recentre',
+    proposals = [], placing = false, preview = null, onPlace, // planning (D69): proposed plants and site placement
   },
   ref,
 ) {
@@ -81,8 +83,8 @@ const PlantMap = forwardRef(function PlantMap(
   const [zoomed, setZoomed] = useState(false); // shows the "Recentre" button
   const [overCountry, setOverCountry] = useState(false); // pointer cursor over a clickable country
   const colors = useMemo(() => {
-    const t = readTokens(['color-plant-stroke', 'color-accent', 'color-ink', 'color-halo', 'color-hatch']);
-    return { stroke: t['color-plant-stroke'], accent: t['color-accent'], ink: t['color-ink'], halo: t['color-halo'], hatch: t['color-hatch'] };
+    const t = readTokens(['color-plant-stroke', 'color-accent', 'color-ink', 'color-halo', 'color-hatch', 'color-warning']);
+    return { stroke: t['color-plant-stroke'], accent: t['color-accent'], ink: t['color-ink'], halo: t['color-halo'], hatch: t['color-hatch'], warning: t['color-warning'] };
   }, []);
 
   // Shared state (ids) → per-part index structures for the canvas renderer.
@@ -151,7 +153,10 @@ const PlantMap = forwardRef(function PlantMap(
       colors,
       labels,
     });
-  }, [part.plants, projected, radius, width, height, colors, visible, brushed, basket, hovered, labels]);
+    if (interactive && (proposals.length || preview)) {
+      drawProposals(canvas.getContext('2d'), { proposals, preview, projection, transform: transformRef.current, colorOf: techColor, colors, dpr: window.devicePixelRatio || 1 });
+    }
+  }, [part.plants, projected, radius, width, height, colors, visible, brushed, basket, hovered, labels, interactive, proposals, preview, projection]);
 
   // Canvas size (device-pixel aware for sharp circles on retina screens).
   useEffect(() => {
@@ -278,6 +283,7 @@ const PlantMap = forwardRef(function PlantMap(
 
   function onPointerMove(e) {
     if (!projected || e.buttons) return; // no tooltips while panning
+    if (placing) return; // placing a proposal: the map is a site picker
     const i = hitTest(e);
     setHover(i, e.clientX, e.clientY);
     if (interactive && onHoverCountry) {
@@ -295,6 +301,12 @@ const PlantMap = forwardRef(function PlantMap(
   function onClick(e) {
     if (!interactive) return onActivate?.();
     if (!projected) return;
+    if (placing) {
+      const rect = wrapRef.current.getBoundingClientRect();
+      const ll = projection.invert(transformRef.current.invert([e.clientX - rect.left, e.clientY - rect.top]));
+      if (ll && Number.isFinite(ll[0])) onPlace?.(ll);
+      return;
+    }
     const i = hitTest(e);
     if (i != null) return onClickPlant?.(part.plants[i]);
     if (!onClickCountry) return;
@@ -375,7 +387,7 @@ const PlantMap = forwardRef(function PlantMap(
         setOverCountry(false);
         onHoverCountry?.(null);
       }}
-      style={overCountry ? { cursor: 'pointer' } : undefined}
+      style={placing ? { cursor: 'crosshair' } : overCountry ? { cursor: 'pointer' } : undefined}
       onKeyDown={onKeyDown}
       onBlur={() => {
         stepRef.current = -1;

@@ -179,3 +179,45 @@ export function plantAt({ plants, projected, transform, radius, visible }, [mx, 
   });
   return best;
 }
+
+/**
+ * Proposed plants (D69): diamonds in the technology's fuel colour with an ink
+ * outline and a name label, so they read as "new, not existing" (circles are
+ * existing plants). `preview` = the site being placed: dashed, not filled.
+ */
+export function drawProposals(ctx, { proposals, preview, projection, transform, colorOf, colors, dpr }) {
+  const { k, x: tx, y: ty } = transform;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const diamond = (sx, sy, s) => {
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - s); ctx.lineTo(sx + s, sy); ctx.lineTo(sx, sy + s); ctx.lineTo(sx - s, sy); ctx.closePath();
+  };
+  ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.textBaseline = 'middle';
+  for (const p of proposals) {
+    const xy = projection([p.lon, p.lat]);
+    if (!xy) continue;
+    const sx = tx + k * xy[0];
+    const sy = ty + k * xy[1];
+    diamond(sx, sy, 8);
+    ctx.fillStyle = colorOf(p.tech); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = colors.halo; ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = colors.ink; ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = colors.halo; ctx.strokeText(p.name, sx + 12, sy);
+    ctx.fillStyle = colors.ink; ctx.fillText(p.name, sx + 12, sy);
+  }
+  if (preview) {
+    const xy = projection(preview.point);
+    if (xy) {
+      const sx = tx + k * xy[0];
+      const sy = ty + k * xy[1];
+      diamond(sx, sy, 9);
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+      ctx.setLineDash([3, 2]);
+      ctx.lineWidth = 2; ctx.strokeStyle = preview.valid ? colors.accent : colors.warning; ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+  ctx.restore();
+}

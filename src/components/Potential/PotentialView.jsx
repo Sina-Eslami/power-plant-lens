@@ -27,10 +27,12 @@ import { FUEL_BY_KEY } from '../../data/fuel.js';
 import { computePotential, DEFAULTS, RANGES, SOURCES } from '../../data/potential.js';
 import { formatInt } from '../../lib/format.js';
 import Info from '../Info/Info.jsx';
+import { headroom } from '../../data/plan.js';
 import './Potential.css';
 
 const fmtTwh = (v) => (v == null ? '–' : v >= 100 ? `${formatInt(v)} TWh` : v >= 1 ? `${v.toFixed(1)} TWh` : `${v.toFixed(2)} TWh`);
 const fmtShare = (v) => (v == null ? '–' : v < 0.001 ? '<0.1%' : v < 0.1 ? `${(v * 100).toFixed(1)}%` : `${Math.round(v * 100)}%`);
+const fmtNum = (v) => (v >= 100 ? formatInt(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2));
 const fmtTimes = (v) => (v >= 10 ? `${formatInt(v)}×` : `${v.toFixed(1)}×`);
 
 /** `summary`: presentation mode, headlines and bullet chart only (no controls, no help). */
@@ -60,16 +62,20 @@ function Potential({ iso3, summary }) {
   const solarNow = at('solarTwh');
   const windNow = at('windTwh');
   const offTwh = pot.offshore && !pot.offshore.missing ? pot.offshore.twh : null;
+  // Headroom = ceiling − 2017 generation; the plan's proposals are checked against it (D69).
+  const room = headroom(pot, { solar: solarNow, wind: windNow }, state.proposals[iso3] ?? []);
+  const flagged = [['solar', 'Solar'], ['wind', 'Onshore wind'], ['offshore', 'Offshore wind']].filter(([k]) => room[k].exceeds);
+  const anyProposed = room.solar.proposed + room.wind.proposed + room.offshore.proposed > 0;
   const windPot = pot.wind ? pot.wind.twh + (offTwh ?? 0) : null;
 
   if (status === 'loading') return <p className="panel-hint">Loading resource data…</p>;
   if (!renewables) return <p className="panel-hint">No solar or wind resource data for {country.name}.</p>;
 
   const rows = [
-    { key: 'solar', label: 'Solar', fuel: 'solar', potential: pot.solar?.twh ?? null, current: solarNow, currentNote: null },
-    { key: 'wind', label: 'Onshore wind', fuel: 'wind', potential: pot.wind?.twh ?? null, current: windNow, currentNote: 'all wind' },
+    { key: 'solar', label: 'Solar', fuel: 'solar', potential: pot.solar?.twh ?? null, current: solarNow, currentNote: null, ...room.solar },
+    { key: 'wind', label: 'Onshore wind', fuel: 'wind', potential: pot.wind?.twh ?? null, current: windNow, currentNote: 'all wind', ...room.wind },
     {
-      key: 'offshore', label: 'Offshore wind', fuel: 'wind', potential: offTwh, current: null,
+      key: 'offshore', label: 'Offshore wind', fuel: 'wind', potential: offTwh, current: null, ...room.offshore,
       empty: pot.offshore == null ? 'No offshore potential (no sea zone in the data)' : pot.offshore.missing ? 'Offshore potential: value missing in the source' : null,
     },
   ];
@@ -96,8 +102,15 @@ function Potential({ iso3, summary }) {
       <p className="legend-note bullet-key">
         <span className="key-band" aria-hidden="true" /> estimated potential <span className="key-bar" aria-hidden="true" /> generation {year}
         <span className="key-tick" aria-hidden="true" /> demand
+        {anyProposed && <><span className="key-proposed" aria-hidden="true" /> proposed plants</>}
         {!summary && <Info label="About current wind generation">Our World in Data does not split onshore and offshore wind, so all current wind (*) is on the onshore row.</Info>}
       </p>
+
+      {flagged.length > 0 && (
+        <p className="legend-note headroom-flag" role="status">
+          ⚠ Proposed {flagged.map(([k, l]) => `${l.toLowerCase()} (${fmtTwh(room[k].proposed)}/yr vs. ${fmtTwh(Math.max(0, room[k].room))} headroom)`).join(', ')} exceed{flagged.length === 1 ? 's' : ''} the estimated headroom
+        </p>
+      )}
 
       {!summary && <>
 
@@ -231,20 +244,20 @@ function Slider({ id, label, value, range, fmt, onChange, disabled, km2Total }) 
 
 const ROW = 30;
 const LABEL_W = 96;
-const VALUE_W = 104;
+const VALUE_W = 136;
 
 function BulletChart({ rows, demand, year }) {
   const ref = useRef(null);
   const svgRef = useRef(null);
   const { width } = useSize(ref);
-  const tokens = useMemo(() => readTokens(['color-ink', 'color-ink-muted', 'color-ink-subtle', 'color-surface', 'color-rule']), []);
+  const tokens = useMemo(() => readTokens(['color-ink', 'color-ink-muted', 'color-ink-subtle', 'color-surface', 'color-rule', 'color-warning']), []);
   const height = rows.length * ROW + 34;
 
   useEffect(() => {
     if (!width) return;
     const svg = d3.select(svgRef.current).attr('width', width).attr('height', height);
     svg.selectAll('*').remove();
-    const vals = rows.flatMap((r) => [r.current ?? 0]);
+    const vals = rows.flatMap((r) => [(r.current ?? 0) + (r.proposed ?? 0)]);
     // Axis sized to demand (the reference that matters); potentials beyond it are broken.
     const xMax = Math.max(demand ? demand * 1.35 : 0, d3.max(vals) * 1.15 || 0, demand ? 0 : d3.max(rows, (r) => r.potential ?? 0) || 1);
     const x = d3.scaleLinear().domain([0, xMax]).nice().range([LABEL_W, width - VALUE_W]);
@@ -277,10 +290,18 @@ function BulletChart({ rows, demand, year }) {
         svg.append('rect').attr('x', LABEL_W).attr('y', y0 + 4 + H * 0.3).attr('height', H * 0.4).attr('width', Math.max(r.current > 0 ? 1.5 : 0, x(r.current) - LABEL_W))
           .attr('fill', color).attr('stroke', tokens['color-ink']).attr('stroke-width', 0.75);
       }
+      if (r.proposed > 0) {
+        // The plan's proposed plants, stacked after 2017 generation (dashed: not built).
+        const p0 = x(Math.min(r.current ?? 0, xMax));
+        const p1 = x(Math.min((r.current ?? 0) + r.proposed, xMax));
+        svg.append('rect').attr('x', p0).attr('y', y0 + 4 + H * 0.3).attr('height', H * 0.4).attr('width', Math.max(1.5, p1 - p0))
+          .attr('fill', color).attr('fill-opacity', 0.55).attr('stroke', r.exceeds ? tokens['color-warning'] : tokens['color-ink']).attr('stroke-width', r.exceeds ? 1.5 : 0.75).attr('stroke-dasharray', '3 2');
+      }
+      if (r.exceeds) svg.append('text').attr('class', 'bullet-flag').attr('x', LABEL_W - 4).attr('y', y0 + ROW / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text('⚠');
       svg.append('text').attr('class', 'bullet-value').attr('x', width - VALUE_W + 6).attr('y', y0 + ROW / 2 - 5).attr('dy', '0.35em')
         .text(`${broken ? '⫽ ' : ''}${fmtTwh(r.potential)}`);
       svg.append('text').attr('class', 'bullet-sub').attr('x', width - VALUE_W + 6).attr('y', y0 + ROW / 2 + 7).attr('dy', '0.35em')
-        .text(r.current == null ? '' : `now ${fmtTwh(r.current)}${r.currentNote ? '*' : ''}`);
+        .text(r.room == null ? '' : `${r.current == null ? '' : `2017 ${fmtNum(r.current)}${r.currentNote ? '*' : ''} · `}room ${fmtNum(Math.max(0, r.room))}`);
     });
     if (demand) {
       svg.append('line').attr('x1', x(demand)).attr('x2', x(demand)).attr('y1', top - 4).attr('y2', top + rows.length * ROW)
@@ -290,7 +311,7 @@ function BulletChart({ rows, demand, year }) {
     }
   }, [rows, demand, width, height, year, tokens]);
 
-  const label = rows.map((r) => `${r.label}: potential ${fmtTwh(r.potential)}, generation ${fmtTwh(r.current)}`).join('; ');
+  const label = rows.map((r) => `${r.label}: potential ${fmtTwh(r.potential)}, generation ${fmtTwh(r.current)}, headroom ${fmtTwh(r.room)}${r.proposed ? `, proposed ${fmtTwh(r.proposed)}${r.exceeds ? ' (exceeds headroom)' : ''}` : ''}`).join('; ');
   return (
     <div ref={ref} className="bullet-chart">
       <svg ref={svgRef} role="img" aria-label={`${label}. Demand ${fmtTwh(demand)}.`} />

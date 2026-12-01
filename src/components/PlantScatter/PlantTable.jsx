@@ -58,7 +58,7 @@ export default function PlantTable({ plants, iso3, basketIds, hoveredId, actions
         <thead>
           <tr>
             {COLUMNS.map(header)}
-            <th scope="col" className="is-num" title="In the phase-out basket">Basket</th>
+            <th scope="col" className="is-num" title="Retired in the phase-out plan">Retire</th>
           </tr>
         </thead>
         <tbody>
