@@ -409,6 +409,22 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Decision:** turning a resource background on switches the plant filter to *Fossil only*: about 1,300 plants on a heatmap is overplotting, and old fossil plants against good locations is the comparison the layer exists for (T3). The user can change the filter; turning the background off restores the filter they had before.
 - **Theory:** reduce overplotting by filtering (Munzner: reduce, filter); a sensible default for the task, which the user can always override.
 
+### D57. Potential headlines state their assumption
+- **Problem:** "Germany used (2017) 10% of its estimated solar potential; that potential could cover 0.6× its electricity demand" reads like a fact, but it depends entirely on the default of 1% of land.
+- **Decision:** one short sentence per resource, starting with the assumption and updating live with the sliders:
+  - "With **1% of land** for solar: potential **376 TWh/yr** (0.6× demand). Solar generated **10%** of that in 2017."
+  - Onshore wind uses its land share, offshore wind its capacity factor.
+  - OWID does not split wind, so the "generated" share for wind is given against onshore + offshore together (onshore alone where there is no offshore).
+  - When generation exceeds the estimate, the sentence says "generated **more than that**", never ">100% of potential".
+- **Theory:** an estimate must carry its conditions where it is read (uncertainty communication; avoid false precision).
+
+### D58. One year (2017) in the Potential tab
+- **Decision:** the 2017/2024 toggle is removed. Generation, demand and the potential comparison use 2017, the year of the plant data and the basket, so all tabs compare the same year. The momentum charts still run from 2000 to the latest complete year (they show a trend), with a thin dashed reference line at 2017.
+- **Alternative:** keeping 2024 for "current use" is more up to date, but it mixes years within one analysis (2017 plants against 2024 shares). Revisit for the final version, once plant generation can be updated.
+
+### D59. Assumption controls tidied
+- **Decision:** each control shows label, value with unit, slider (and an exact km² field for land); one "reset" for all. The per-slider "Default · source" disclosures (D48) and "x GW could fit" notes are removed. The defaults and their sources are listed once under "Method & sources".
+
 ## Explanations removed from UI (for report)
 
 The text below was removed from the interface in D54. It is kept verbatim (with example values for Germany, 2017) for use in the report and presentation.
@@ -453,6 +469,8 @@ The text below was removed from the interface in D54. It is kept verbatim (with 
 - Plant tooltip: "Impossible value: likely a reporting error in the source (shown as recorded)." and "Click to add to the phase-out basket" / "In the phase-out basket · click to remove".
 
 ### Potential tab
+- Per-slider disclosures "Default · source" with the full citation (now listed once under Method & sources) and notes "306 GW could fit" / "53 GW could fit".
+- Year toggle 2017 / 2024 (D58).
 - Hint: "Estimates under the assumptions below, not forecasts." The headline now says "as estimated with the land assumptions below".
 - Note under the bars: "*OWID does not split wind, so all current wind is on the onshore row." Now an ⓘ.
 - Assumptions heading: "the ceiling, best land first · new build is set in the Phase-out plan".

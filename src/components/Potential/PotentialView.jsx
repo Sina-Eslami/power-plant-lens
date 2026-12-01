@@ -17,7 +17,7 @@
  * switches the map to that resource and tints the cells "in use" (best land
  * first), which links the calculator to the map.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as d3 from 'd3';
 import { useData, useOwid, useRenewables } from '../../state/data.jsx';
 import { useSelection } from '../../state/selection.jsx';
@@ -45,7 +45,8 @@ function Potential({ iso3 }) {
   const country = countryById.get(iso3);
   const { data: renewables, status } = useRenewables(iso3);
   const { data: owid } = useOwid(iso3);
-  const [year, setYear] = useState(meta.referenceYear);
+  // One year everywhere for the interim (D58): the plants and the basket are 2017 data.
+  const year = meta.referenceYear;
   const a = state.assumptions;
   const pot = useMemo(() => computePotential(renewables, country.offshore, a), [renewables, country.offshore, a]);
 
@@ -79,24 +80,20 @@ function Potential({ iso3 }) {
 
   return (
     <div className="tab-view potential-view">
-      <header className="view-controls">
-        <div className="segmented" role="group" aria-label="Year of current generation and demand">
-          {[meta.referenceYear, meta.owid.lastYear].map((y) => (
-            <button key={y} type="button" aria-pressed={year === y} className={year === y ? 'is-on' : ''} onClick={() => setYear(y)}>
-              {y}
-            </button>
-          ))}
-        </div>
-      </header>
-
       <div className="potential-lede" aria-live="polite">
-        <Headline name={country.name} label="solar" current={solarNow} potential={pot.solar?.twh} demand={demand} year={year} />
-        <Headline name={country.name} label={offTwh != null ? 'wind (onshore + offshore)' : 'onshore wind'} current={windNow} potential={windPot} demand={demand} year={year} />
+        <Headline assumption={<><strong>{pctLand(a.solar.share)} of land</strong> for solar</>} potential={pot.solar?.twh} demand={demand}
+          used={{ label: 'Solar', current: solarNow, of: pot.solar?.twh }} year={year} />
+        <Headline assumption={<><strong>{pctLand(a.wind.share)} of land</strong> for onshore wind</>} potential={pot.wind?.twh} demand={demand}
+          used={offTwh == null ? { label: 'Wind', current: windNow, of: pot.wind?.twh } : null} year={year} />
+        {pot.offshore && !pot.offshore.missing && (
+          <Headline assumption={<>a <strong>{Math.round(a.offshore.cf * 100)}% capacity factor</strong> for offshore wind{a.offshore.floating ? ' (incl. floating)' : ''}</>}
+            potential={offTwh} demand={demand} used={{ label: 'Wind (on- + offshore)', current: windNow, of: windPot }} year={year} />
+        )}
       </div>
 
       <BulletChart rows={rows} demand={demand} year={year} />
       <p className="legend-note bullet-key">
-        <span className="key-band" aria-hidden="true" /> estimated potential <span className="key-bar" aria-hidden="true" /> generation in {year} (OWID)
+        <span className="key-band" aria-hidden="true" /> estimated potential <span className="key-bar" aria-hidden="true" /> generation {year}
         <span className="key-tick" aria-hidden="true" /> demand
         <Info label="About current wind generation">Our World in Data does not split onshore and offshore wind, so all current wind (*) is on the onshore row.</Info>
       </p>
@@ -111,37 +108,36 @@ function Potential({ iso3 }) {
             <legend>Solar</legend>
             <Slider id="pot-solar-share" label="Usable land" value={a.solar.share} range={RANGES.solarShare} fmt={(v) => `${(v * 100).toFixed(1)}%`}
               km2Total={renewables.solar.validKm2}
-              onChange={(v) => set('solar', 'share', v)} note={pot.solar ? `${formatInt(pot.solar.gw)} GW could fit` : ''} />
-            <Slider id="pot-solar-density" label="Capacity density" value={a.solar.density} range={RANGES.solarDensity} fmt={(v) => `${v} MW/km²`} source={SOURCES.solarDensity}
-              onChange={(v) => set('solar', 'density', v)} isDefault={a.solar.density === DEFAULTS.solar.density} />
+              onChange={(v) => set('solar', 'share', v)} />
+            <Slider id="pot-solar-density" label="Capacity density" value={a.solar.density} range={RANGES.solarDensity} fmt={(v) => `${v} MW/km²`}
+              onChange={(v) => set('solar', 'density', v)} />
           </fieldset>
           <fieldset>
             <legend>Onshore wind</legend>
             <Slider id="pot-wind-share" label="Usable land" value={a.wind.share} range={RANGES.windShare} fmt={(v) => `${(v * 100).toFixed(1)}%`}
               km2Total={renewables.wind.validKm2}
-              onChange={(v) => set('wind', 'share', v)} note={pot.wind ? `${formatInt(pot.wind.gw)} GW could fit` : ''} />
-            <Slider id="pot-wind-density" label="Capacity density" value={a.wind.density} range={RANGES.windDensity} fmt={(v) => `${v.toFixed(1)} MW/km²`} source={SOURCES.windDensity}
-              onChange={(v) => set('wind', 'density', v)} isDefault={a.wind.density === DEFAULTS.wind.density} />
+              onChange={(v) => set('wind', 'share', v)} />
+            <Slider id="pot-wind-density" label="Capacity density" value={a.wind.density} range={RANGES.windDensity} fmt={(v) => `${v.toFixed(1)} MW/km²`}
+              onChange={(v) => set('wind', 'density', v)} />
           </fieldset>
           <fieldset>
             <legend>Offshore wind</legend>
-            <Slider id="pot-off-cf" label="Capacity factor" value={a.offshore.cf} range={RANGES.offshoreCf} fmt={(v) => `${Math.round(v * 100)}%`} source={SOURCES.offshoreCf}
-              onChange={(v) => actions.setAssumption('offshore', 'cf', v)} isDefault={a.offshore.cf === DEFAULTS.offshore.cf} disabled={!country.offshore} />
+            <Slider id="pot-off-cf" label="Capacity factor" value={a.offshore.cf} range={RANGES.offshoreCf} fmt={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) => actions.setAssumption('offshore', 'cf', v)} disabled={!country.offshore} />
             <label className="check">
               <input type="checkbox" checked={a.offshore.floating} disabled={!country.offshore} onChange={(e) => actions.setAssumption('offshore', 'floating', e.target.checked)} />
-              Include floating foundations
+              Floating foundations
             </label>
             {country.offshore && (
               <p className="slider-note">
-                EEZ {country.offshore.year}: fixed {country.offshore.fixedGw == null ? 'missing' : `${formatInt(country.offshore.fixedGw)} GW`}, floating{' '}
-                {country.offshore.floatingGw == null ? 'missing' : `${formatInt(country.offshore.floatingGw)} GW`}
+                EEZ: {country.offshore.fixedGw == null ? '–' : formatInt(country.offshore.fixedGw)} GW fixed · {country.offshore.floatingGw == null ? '–' : formatInt(country.offshore.floatingGw)} GW floating
               </p>
             )}
           </fieldset>
         </div>
       </section>
 
-      <Momentum owid={owid} lastYear={meta.owid.lastYear} />
+      <Momentum owid={owid} lastYear={meta.owid.lastYear} refYear={year} />
 
       <details className="methods">
         <summary className="legend-title">Method &amp; sources</summary>
@@ -160,39 +156,44 @@ function Potential({ iso3 }) {
           )}
         </ul>
         <p className="muted">
-          Sources: {meta.renewables.solar.short}; {meta.renewables.wind.short}; World Bank Data360 offshore potential (2019). {SOURCES.solarDensity}{' '}
-          {SOURCES.windDensity} {SOURCES.offshoreCf} Usable land share: {SOURCES.share}
+          Sources: {meta.renewables.solar.short}; {meta.renewables.wind.short}; World Bank Data360 offshore potential (2019).
+        </p>
+        <p className="muted">
+          Defaults: solar density {DEFAULTS.solar.density} MW/km² ({SOURCES.solarDensity}) · wind density {DEFAULTS.wind.density} MW/km² ({SOURCES.windDensity}) ·
+          offshore CF {Math.round(DEFAULTS.offshore.cf * 100)}% ({SOURCES.offshoreCf}) · usable land {pctLand(DEFAULTS.solar.share)} solar, {pctLand(DEFAULTS.wind.share)} wind ({SOURCES.share})
         </p>
       </details>
     </div>
   );
 }
 
-function Headline({ name, label, current, potential, demand, year }) {
-  if (potential == null || potential <= 0) return <p>No {label} potential could be estimated for {name}.</p>;
-  if (current != null && current > potential) {
-    // Never "uses 117% of its potential": the estimate is too low for these assumptions.
-    return (
-      <p>
-        {name}’s {label} generation ({fmtTwh(current)}) <strong>already exceeds</strong> the {label} potential estimated with the
-        land assumptions below ({fmtTwh(potential)}).
-      </p>
-    );
-  }
+const pctLand = (v) => `${+(v * 100).toFixed(1)}%`;
+
+/**
+ * One headline per resource. The assumption is part of the sentence (D57), so
+ * an estimate can never be read as a fact; it updates live with the sliders.
+ */
+function Headline({ assumption, potential, demand, used, year }) {
+  if (potential == null || potential <= 0) return <p>With {assumption}: no potential could be estimated.</p>;
   return (
     <p>
-      {name} {year >= 2020 ? 'uses' : `used (${year})`} <strong>{current == null ? 'an unknown share' : fmtShare(current / potential)}</strong> of its{' '}
-      {label} potential as estimated with the land assumptions below{demand ? <>; that potential could cover <strong>{fmtTimes(potential / demand)}</strong> its electricity demand</> : ''}.
+      With {assumption}: potential <strong>{fmtTwh(potential)}/yr</strong>
+      {demand ? <> ({fmtTimes(potential / demand)} demand)</> : ''}.
+      {used && used.current != null && used.of > 0 && (
+        used.current > used.of
+          ? <> {used.label} generated <strong>more than that</strong> in {year} ({fmtTwh(used.current)}).</>
+          : <> {used.label} generated <strong>{fmtShare(used.current / used.of)}</strong> of that in {year}.</>
+      )}
     </p>
   );
 }
 
 /**
- * One assumption: a slider plus, for land, an exact km² field (both edit the
- * same share). Sources open in place on click (a native <details>), so they work
- * with mouse, keyboard and touch, unlike a hover-only title tooltip.
+ * One assumption: label, value with unit, the slider and, for land, an exact
+ * km² field (both edit the same share). Defaults and their sources are listed
+ * under "Method & sources" (D59).
  */
-function Slider({ id, label, value, range, fmt, onChange, note, source, isDefault, disabled, km2Total }) {
+function Slider({ id, label, value, range, fmt, onChange, disabled, km2Total }) {
   const [min, max, step] = range;
   const km2 = km2Total != null ? Math.round(value * km2Total) : null;
   return (
@@ -219,13 +220,6 @@ function Slider({ id, label, value, range, fmt, onChange, note, source, isDefaul
           />
           <span>km² of {formatInt(km2Total)}</span>
         </span>
-      )}
-      {note && <span className="slider-note">{note}</span>}
-      {source && (
-        <details className="source-note">
-          <summary>{isDefault ? 'Default' : 'Changed'} · source</summary>
-          <p>{source}</p>
-        </details>
       )}
     </div>
   );
@@ -302,7 +296,7 @@ function BulletChart({ rows, demand, year }) {
 
 const M_W = 200;
 const M_H = 74;
-function Momentum({ owid: full, lastYear }) {
+function Momentum({ owid: full, lastYear, refYear }) {
   // Only complete years (the newest OWID year is partial; see meta.owid.lastYear).
   const owid = useMemo(() => {
     if (!full) return null;
@@ -324,9 +318,12 @@ function Momentum({ owid: full, lastYear }) {
       const pts = owid.years.map((yr, i) => [yr, owid[`${key}Share`][i]]);
       const color = FUEL_BY_KEY.get(key).color;
       svg.append('path').attr('d', d3.area().defined((d) => d[1] != null).x((d) => x(d[0])).y0(y(0)).y1((d) => y(d[1]))(pts)).attr('fill', color).attr('fill-opacity', 0.55);
+      // Thin reference line at the year every other number in the tab uses.
+      svg.append('line').attr('x1', x(refYear)).attr('x2', x(refYear)).attr('y1', 4).attr('y2', M_H - 16).attr('stroke', ink).attr('stroke-width', 0.75).attr('stroke-dasharray', '2 2');
+      svg.append('text').attr('x', x(refYear) - 2).attr('y', 9).attr('text-anchor', 'end').attr('font-size', 9).attr('fill', ink).text(refYear);
       svg.append('path').attr('d', d3.line().defined((d) => d[1] != null).x((d) => x(d[0])).y((d) => y(d[1]))(pts)).attr('fill', 'none').attr('stroke', ink).attr('stroke-width', 1.25);
     }
-  }, [owid, yMax, ink]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [owid, yMax, ink, refYear]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!owid) return null;
   const last = (k) => [...owid[k]].reverse().find((v) => v != null);
   return (
