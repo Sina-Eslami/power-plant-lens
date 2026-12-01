@@ -2,10 +2,8 @@
  * Globe view: world overview (T1, T3) + selection of the main country and the
  * comparison set (T4).
  *
- * ENCODING: fill = fossil share of electricity (OWID
- * fossil_fuels_electricity_share_pct) in 5 classes of a single-hue sequential
- * ramp. The year defaults to the reference year 2017 (the year of the plant-
- * level data) and can be changed with the slider, 2000 onward.
+ * The world overview shades countries in five classes by OWID fossil
+ * electricity share or reference-year grid carbon intensity.
  *
  * React only provides the container, legend, tooltip, year control and keyboard
  * handling; drawing and pointer interaction are done by D3 in globeRenderer.js.
@@ -13,7 +11,7 @@
  * Writes: selectMain (click / Enter), toggleComparison (shift-click / Shift+Enter),
  *         setHovered (hover)
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../../state/data.jsx';
 import { useSelection } from '../../state/selection.jsx';
 import { useSize } from '../../hooks/useSize.js';
@@ -33,10 +31,22 @@ const TOKEN_NAMES = {
   ruleStrong: 'color-rule-strong', halo: 'color-halo',
 };
 
-/** 5 equal classes of 20 percentage points: round numbers an official can quote. */
-const CLASS_WIDTH = 20;
-const classOfShare = (v) => (v == null ? -1 : Math.min(SEQ_RAMP.length - 1, Math.floor(Math.max(0, v) / CLASS_WIDTH)));
-const classLabel = (i) => `${i * CLASS_WIDTH}–${(i + 1) * CLASS_WIDTH}%`;
+const FOSSIL_CLASS_WIDTH = 20;
+const CARBON_CLASS_WIDTH = 200;
+const CARBON_UNIT = 'gCO₂e/kWh';
+const FOSSIL_TITLE = 'Fossil share of electricity';
+const CARBON_TITLE = 'Grid carbon intensity';
+const valueClass = (value, width) => Number.isFinite(value)
+  ? Math.min(SEQ_RAMP.length - 1, Math.floor(Math.max(0, value) / width))
+  : -1;
+
+function classLabel(i, carbon) {
+  if (!carbon) return `${i * FOSSIL_CLASS_WIDTH}–${(i + 1) * FOSSIL_CLASS_WIDTH}%`;
+  const low = i * CARBON_CLASS_WIDTH;
+  const high = low + CARBON_CLASS_WIDTH;
+  if (i === 0) return `<${high}`;
+  return i === SEQ_RAMP.length - 1 ? `≥${low}` : `${low}–<${high}`;
+}
 
 export default function Globe({ embedded = false, hidden = false, layerBridge }) {
   const { globeFeatures, globeLand, borders, featureById, countryById, fossilShare, meta } = useData();
@@ -50,12 +60,27 @@ export default function Globe({ embedded = false, hidden = false, layerBridge })
   const [tip, setTip] = useState(null); // { id, x, y }
   const [announce, setAnnounce] = useState('');
   const [year, setYear] = useState(meta.referenceYear);
+  const [carbon, setCarbon] = useState(false);
   const [resourceValue, setResourceValue] = useState(null);
 
   const yearIndex = fossilShare.years.indexOf(year);
-  const shareOf = (id) => fossilShare.values[id]?.[yearIndex] ?? null;
-  const shareRef = useRef(shareOf);
-  shareRef.current = shareOf;
+  const shareOf = useCallback((id) => fossilShare.values[id]?.[yearIndex] ?? null, [fossilShare, yearIndex]);
+  const hasCarbon = useMemo(() => globeFeatures.some(({ id }) =>
+    Number.isFinite(countryById.get(id)?.carbonIntensity)), [globeFeatures, countryById]);
+  const classOf = useCallback((id) => carbon
+    ? valueClass(countryById.get(id)?.carbonIntensity, CARBON_CLASS_WIDTH)
+    : valueClass(shareOf(id), FOSSIL_CLASS_WIDTH), [carbon, countryById, shareOf]);
+  const classRef = useRef(classOf);
+  classRef.current = classOf;
+
+  const showCarbon = carbon && !state.main;
+  const metricTitle = showCarbon ? CARBON_TITLE : FOSSIL_TITLE;
+  const metricYear = showCarbon ? meta.referenceYear : year;
+  function metricValue(id) {
+    const value = showCarbon ? countryById.get(id)?.carbonIntensity : shareOf(id);
+    if (!Number.isFinite(value)) return null;
+    return showCarbon ? `${formatInt(value)} ${CARBON_UNIT}` : `${Math.round(value)}% of electricity`;
+  }
 
   function toggleCompare(id) {
     const c = countryById.get(id);
@@ -120,7 +145,7 @@ export default function Globe({ embedded = false, hidden = false, layerBridge })
       focusFeatures: featureById,
       land: globeLand,
       borders,
-      classOf: (id) => classOfShare(shareRef.current(id)),
+      classOf: (id) => classRef.current(id),
       colors,
       callbacks: {
         onHover: (...a) => cb.current.onHover(...a),
@@ -145,7 +170,7 @@ export default function Globe({ embedded = false, hidden = false, layerBridge })
   }, [globeFeatures, globeLand, borders, featureById, layerBridge]);
 
   useEffect(() => globeRef.current?.resize(width, height), [width, height]);
-  useEffect(() => globeRef.current?.setClasses((id) => classOfShare(shareRef.current(id))), [yearIndex]);
+  useEffect(() => globeRef.current?.setClasses(classOf), [classOf]);
   useEffect(() => setResourceValue(null), [state.main, state.resourceLayer]);
 
   useEffect(() => {
@@ -215,25 +240,37 @@ export default function Globe({ embedded = false, hidden = false, layerBridge })
     actions.setHovered(id);
     const [x, y] = g.centerScreenPoint();
     setTip(id ? { id, x, y } : null);
-    setAnnounce(id ? describe(countryById.get(id), shareOf(id), year) : 'Ocean');
+    const value = id && metricValue(id);
+    setAnnounce(id
+      ? describe(countryById.get(id), `${metricTitle} in ${metricYear}: ${value ?? 'no data'}`)
+      : 'Ocean');
   }
 
   const hovered = tip && countryById.get(tip.id);
+  const hoveredValue = hovered && metricValue(hovered.iso3);
   const mainName = state.main ? countryById.get(state.main)?.name : null;
 
   const label = useMemo(
     () =>
-      `Globe of ${globeFeatures.length} countries. ${mainName ? `Advising: ${mainName}. ` : `Shaded by fossil share of electricity in ${year}. `}` +
+      `Globe of ${globeFeatures.length} countries. ${mainName ? `Advising: ${mainName}. ` : `Shaded by ${metricTitle.toLowerCase()} in ${metricYear}. `}` +
       'Drag to rotate, scroll to zoom, click a country to advise it, shift-click to add it to the comparison. ' +
       'Keyboard: arrow keys rotate, plus and minus zoom, Enter selects the country at the centre, Shift+Enter adds it to the comparison.' +
       (mainName ? ' N and P step through visible power plants. Enter toggles the highlighted plant in the phase-out plan.' : ''),
-    [globeFeatures.length, mainName, year],
+    [globeFeatures.length, mainName, metricTitle, metricYear],
   );
 
   return (
     <Wrapper embedded={embedded} hidden={hidden}>
       {!state.main && <header className="panel-header">
         <h2 id="globe-title" className="panel-title">World overview</h2>
+        {hasCarbon && (
+          <div className="segmented" role="group" aria-label="Globe colouring">
+            <button type="button" className={!carbon ? 'is-on' : undefined}
+              aria-pressed={!carbon} onClick={() => setCarbon(false)}>Fossil share</button>
+            <button type="button" className={carbon ? 'is-on' : undefined}
+              aria-pressed={carbon} onClick={() => setCarbon(true)}>{CARBON_TITLE}</button>
+          </div>
+        )}
       </header>}
       <div className="globe-wrap" ref={wrapRef}>
         <canvas
@@ -256,9 +293,9 @@ export default function Globe({ embedded = false, hidden = false, layerBridge })
       {!state.main && <div className="globe-legend" role="group" aria-labelledby="globe-legend-title">
         <div className="globe-legend-head">
           <span id="globe-legend-title" className="legend-title">
-            Fossil share of electricity <span className="legend-channel">lightness</span>
+            {metricTitle} <span className="legend-channel">{showCarbon ? CARBON_UNIT : 'lightness'}</span>
           </span>
-          <label className="year-control">
+          {showCarbon ? <span className="year-value">{metricYear}</span> : <label className="year-control">
             <span className="year-value">{year}</span>
             <input
               type="range"
@@ -274,13 +311,13 @@ export default function Globe({ embedded = false, hidden = false, layerBridge })
                 back to {meta.referenceYear}
               </button>
             )}
-          </label>
+          </label>}
         </div>
         <ul className="ramp" aria-label="Colour classes">
           {SEQ_RAMP.map((c, i) => (
             <li key={c}>
               <span className="ramp-swatch" style={{ background: c }} aria-hidden="true" />
-              {classLabel(i)}
+              {classLabel(i, showCarbon)}
             </li>
           ))}
           <li>
@@ -299,8 +336,8 @@ export default function Globe({ embedded = false, hidden = false, layerBridge })
       {!hidden && hovered && (
         <Tooltip x={tip.x} y={tip.y}>
           <div className="tooltip-title">{hovered.name}</div>
-          <TooltipRow label={`Fossil share ${year}`} muted={shareOf(hovered.iso3) == null}>
-            {shareOf(hovered.iso3) == null ? 'no data' : `${Math.round(shareOf(hovered.iso3))}% of electricity`}
+          <TooltipRow label={`${showCarbon ? CARBON_TITLE : 'Fossil share'} ${metricYear}`} muted={hoveredValue == null}>
+            {hoveredValue ?? 'no data'}
           </TooltipRow>
           {hovered.plants > 0 ? (
             <>
@@ -325,9 +362,8 @@ function Wrapper({ embedded, hidden, children }) {
     : <section className="panel globe-panel" aria-labelledby="globe-title" hidden={hidden}>{children}</section>;
 }
 
-function describe(c, share, year) {
+function describe(c, metric) {
   if (!c) return '';
-  const s = share == null ? `no fossil-share data for ${year}` : `${Math.round(share)}% fossil electricity in ${year}`;
   const p = c.plants > 0 ? `${formatInt(c.plants)} plants, ${formatMw(c.mw)}` : 'no plants in the database';
-  return `${c.name}: ${s}; ${p}. Enter to advise, Shift+Enter to compare.`;
+  return `${c.name}: ${metric}. ${p}. Enter to advise, Shift+Enter to compare.`;
 }

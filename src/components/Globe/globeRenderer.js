@@ -1,18 +1,17 @@
 /**
  * Globe renderer: pure D3, no React. Globe.jsx owns its lifecycle.
  *
- * WHAT: an orthographic globe of all countries, shaded by the fossil share of
- * their electricity (T1 overview: where is the grid fossil-dependent?), used to
- * pick the country being advised and the comparison set (T3 locate, T4).
+ * WHAT: an orthographic world overview shaded by the selected electricity
+ * metric, used to pick the country being advised and the comparison set.
  *
  * DESIGN DECISIONS
  * - Orthographic projection: reads as a physical globe, so it works as a
  *   familiar navigation device. It distorts area at the limb, so it is used
  *   only for overview/selection; plants are shown in the equal-area country
  *   view instead.
- * - Choropleth: fill lightness = class of fossil share (5 classes, single-hue
+ * - Choropleth: fill lightness = value class (5 classes, single-hue
  *   ramp from tokens.js). Countries without a value are near-white AND hatched:
- *   a second channel, so "no data" is never read as "0% fossil".
+ *   a second channel that distinguishes missing data from low values.
  * - Selection is shown by OUTLINES, not fills, because the fill now carries
  *   data: main country = thick solid accent outline; comparison countries =
  *   thinner dashed accent outline; hover = thin ink outline. Each outline gets

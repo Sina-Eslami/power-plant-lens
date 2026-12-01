@@ -307,6 +307,9 @@ const OWID_YEARS = d3range(OWID_FIRST_YEAR, owidLastYearAny + 1);
 const fossilCount = (y) => [...owidByIso.values()].filter((c) => (c.rows.get(y)?.fossil_fuels_electricity_share_pct ?? '') !== '').length;
 const maxFossilCount = Math.max(...OWID_YEARS.map(fossilCount));
 const owidLastYear = Math.max(...OWID_YEARS.filter((y) => fossilCount(y) >= 0.9 * maxFossilCount));
+const owidNum = (v) => (v == null || v === '' ? null : round(+v, Math.abs(+v) >= 1e6 ? 0 : 3));
+const carbonIntensityOf = (iso3) =>
+  owidNum(owidByIso.get(iso3)?.rows.get(REFERENCE_YEAR)?.[OWID_COLUMNS.carbonIntensity]);
 report.owid = {
   source: path.relative(ROOT, OWID_PATH),
   countriesWithValidIso: owidByIso.size,
@@ -401,6 +404,7 @@ for (const [iso3, c] of byCountry) {
     ownerKnown,
     gen2017: gen,
     hasOwid: owidByIso.has(iso3),
+    carbonIntensity: carbonIntensityOf(iso3),
     // null = no sea zone in the World Bank data ("no offshore potential"), not missing data.
     offshore: offshore.get(iso3) ?? null,
     hasRenewables: hasRenewables && fs.existsSync(path.join(RENEWABLES_DIR, `${iso3}.json`)),
@@ -413,7 +417,7 @@ for (const [iso3, c] of byCountry) {
 for (const f of features) {
   if (byCountry.has(f.id)) continue;
   report.geometryWithoutPlants.push({ id: f.id, name: f.properties.name });
-  countries.push({ iso3: f.id, name: f.properties.name, sourceName: null, plants: 0, mw: 0, fossilMw: 0, groups: null, yearKnown: 0, mwYearUnknown: 0, ownerKnown: 0, gen2017: null, hasOwid: owidByIso.has(f.id), offshore: offshore.get(f.id) ?? null, hasRenewables: hasRenewables && fs.existsSync(path.join(RENEWABLES_DIR, `${f.id}.json`)), hasGeometry: true, onGlobe: true, center: centerOf(f) });
+  countries.push({ iso3: f.id, name: f.properties.name, sourceName: null, plants: 0, mw: 0, fossilMw: 0, groups: null, yearKnown: 0, mwYearUnknown: 0, ownerKnown: 0, gen2017: null, hasOwid: owidByIso.has(f.id), carbonIntensity: carbonIntensityOf(f.id), offshore: offshore.get(f.id) ?? null, hasRenewables: hasRenewables && fs.existsSync(path.join(RENEWABLES_DIR, `${f.id}.json`)), hasGeometry: true, onGlobe: true, center: centerOf(f) });
 }
 countries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
@@ -437,7 +441,6 @@ for (const [iso3, c] of byCountry) {
 // OWID: one small file for the globe (all countries, one column, all years),
 // one file per country with every kept column (loaded on demand by later views).
 fs.mkdirSync(path.join(OUT_DIR, 'owid'), { recursive: true });
-const owidNum = (v) => (v == null || v === '' ? null : round(+v, Math.abs(+v) >= 1e6 ? 0 : 3));
 const fossilShare = {};
 for (const [iso3, c] of owidByIso) {
   const series = { iso3, owidName: c.name, years: OWID_YEARS };

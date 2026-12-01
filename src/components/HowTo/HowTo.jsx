@@ -11,12 +11,12 @@ const SECTIONS = [
   {
     title: 'Countries',
     items: [
-      ['Advise a country', 'click it on the globe or find it in search. The globe zooms in while keeping its fossil-share colours'],
+      ['Advise a country', 'click it on the globe or find it in search. The globe zooms in to show its plants'],
       ['Inspect power plants', 'select a country to see its plants directly on the globe. Use the fuel legend and background controls to explore'],
       ['Compare', 'shift-click a country on the map (zoom out to reach it), or “+ compare” in search; remove with × on its chip'],
       ['Recentre', '“Recentre on …” returns the map to the advised country'],
       ['Compare maps', 'with exactly one comparison country: its plant map opens beside the advised one (same filters and scales); click again to close'],
-      ['Globe', 'shown until a country is chosen: drag to rotate, scroll to zoom; the slider changes the year'],
+      ['World overview', 'drag to rotate, scroll to zoom, and switch between fossil share and 2017 grid carbon intensity. The year slider applies to fossil share'],
     ],
   },
   {
