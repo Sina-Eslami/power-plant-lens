@@ -25,7 +25,7 @@ import { useSelection } from '../../state/selection.jsx';
 import { useSize } from '../../hooks/useSize.js';
 import { readTokens } from '../../design/tokens.js';
 import { FUEL_BY_KEY } from '../../data/fuel.js';
-import { generation2017, plantAge } from '../../data/derive.js';
+import { generationForTotals, plantAge } from '../../data/derive.js';
 import { coverage, summarizeBasket, systemBalance } from '../../data/basket.js';
 import { formatInt, formatMw, formatPct, formatTwh, plural } from '../../lib/format.js';
 import Info from '../Info/Info.jsx';
@@ -65,7 +65,7 @@ function PhaseOut({ iso3, presenting }) {
   const basketByKind = useMemo(() => {
     const out = { fossil: 0, renewable: 0, other: 0 };
     for (const p of basket) {
-      const g = generation2017(p).gwh ?? 0;
+      const g = generationForTotals(p).gwh ?? 0;
       const kind = FUEL_BY_KEY.get(p.group).kind;
       out[kind === 'fossil' ? 'fossil' : kind === 'renewable' ? 'renewable' : 'other'] += g / 1000;
     }
@@ -117,8 +117,19 @@ function PhaseOut({ iso3, presenting }) {
           <dd className="kpi-sub">{pct(summary.shareOfFossilCapacity)} of fossil capacity</dd>
         </div>
         <div>
-          <dt>{summary.year} generation affected</dt>
-          <dd>{formatTwh(summary.gen.reported + summary.gen.estimated)}</dd>
+          <dt>
+            {summary.year} generation affected
+            {summary.overNational.length > 0 && (
+              <Info label="Basket exceeds the national total">
+                {summary.overNational.map((f) => `${f.label}: ${f.basketTwh.toFixed(1)} TWh in the basket vs. ${f.nationalTwh.toFixed(1)} TWh national (OWID)`).join('; ')}.
+                Plant-level values (partly WRI estimates) exceed the national figure, so read the shares as approximate.
+              </Info>
+            )}
+          </dt>
+          <dd>
+            {formatTwh(summary.gen.reported + summary.gen.estimated)}
+            {summary.overNational.length > 0 && <span className="kpi-flag"> ⚠ above national</span>}
+          </dd>
           <dd className="kpi-sub">
             <span className="badge is-reported">Reported</span> {formatTwh(summary.gen.reported)}{' '}
             <span className="badge is-estimated">Estimated</span> {formatTwh(summary.gen.estimated)}
@@ -135,11 +146,11 @@ function PhaseOut({ iso3, presenting }) {
           <dd className="kpi-sub">to be replaced by other supply</dd>
         </div>
       </dl>
-      {(summary.gen.missing > 0 || summary.flagged > 0 || summary.nonFossilCount > 0) && (
+      {(summary.gen.missing > 0 || summary.gen.capped > 0 || summary.nonFossilCount > 0) && (
         <p className="legend-note">
           {[
             summary.gen.missing > 0 && `${plural(summary.gen.missing, 'plant')} without ${summary.year} data (not in TWh)`,
-            summary.flagged > 0 && `⚠ ${summary.flagged} outside 0–100% CF`,
+            summary.gen.capped > 0 && `⚠ ${summary.gen.capped} ${summary.gen.capped === 1 ? 'value' : 'values'} capped at 100% CF`,
             summary.nonFossilCount > 0 && `${plural(summary.nonFossilCount, 'non-fossil plant')} (MW only)`,
           ].filter(Boolean).join(' · ')}
         </p>
@@ -149,26 +160,20 @@ function PhaseOut({ iso3, presenting }) {
         <NewBuildControls country={country} renewables={renewables} potential={potential} newBuild={newBuild} nb={state.newBuild} actions={actions} />
       )}
 
-      {shares && (
-        <section className="phaseout-section">
-          <h3 className="legend-title">
-            Electricity mix before → after <span className="legend-channel">share of generation</span>
-            <Info label="Assumptions behind the mix after the plan">
-              Total generation stays at the {REFERENCE_YEAR} level; new renewables replace the basket first, any surplus replaces other fossil generation.
-              A shortfall (“not replaced”) must come from imports, remaining plants, storage or lower demand.
-            </Info>
-          </h3>
-          <ShareShift shares={shares} name={country.name} />
-        </section>
-      )}
-
       <section className="phaseout-section">
         <h3 className="legend-title">
           Energy balance <span className="legend-channel">annual TWh</span>
-          <Info label="Why this is not a replacement plan">
-            Annual energy only: solar and wind vary by hour and season, so replacing fossil plants also needs storage, grid capacity and backup. Equal TWh per year is a necessary check, not proof.
+          <Info label="What this chart does and does not show">
+            Annual energy only: solar and wind vary by hour and season, so replacing fossil plants also needs storage, grid capacity and backup.
+            The renewables share assumes total generation stays at the {REFERENCE_YEAR} level; any gap must come from imports, remaining plants, storage or lower demand.
           </Info>
         </h3>
+        {shares && (
+          <p className="shift-lede">
+            Renewables share of {REFERENCE_YEAR} electricity: <strong>{Math.round(shares.before.renewables * 100)}% → {Math.round(shares.after.renewables * 100)}%</strong> with this plan
+            {shares.shortfallTwh > 0.05 && <> · <strong>{shares.shortfallTwh.toFixed(1)} TWh</strong> not replaced</>}
+          </p>
+        )}
         <BalanceCheck
           basket={summary.gen}
           newBuild={newBuild}
@@ -207,7 +212,7 @@ function PhaseOut({ iso3, presenting }) {
           </h3>
           <ul className="basket-list">
             {basket.map((p) => {
-              const g = generation2017(p);
+              const g = generationForTotals(p);
               const age = plantAge(p);
               return (
                 <li key={p.id} onPointerEnter={() => actions.setHoveredPlant(p.id)} onPointerLeave={() => actions.setHoveredPlant(null)}>
@@ -452,11 +457,11 @@ function NewBuildControls({ country, renewables, potential, newBuild, nb, action
             <label className="check">
               <input
                 type="checkbox"
-                checked={!on}
+                checked={on}
                 disabled={unavailable && !on}
-                onChange={(e) => actions.setNewBuild(r.key, e.target.checked ? 0 : Math.max(step, Math.round(r.max * 0.1 / step) * step))}
+                onChange={(e) => actions.setNewBuild(r.key, e.target.checked ? Math.max(step, Math.round(r.max * 0.1 / step) * step) : 0)}
               />
-              No new {r.label}
+              Add new {r.label}
             </label>
             {on && (
               <span className="nb-controls">
@@ -479,55 +484,5 @@ function NewBuildControls({ country, renewables, potential, newBuild, nb, action
         );
       })}
     </section>
-  );
-}
-
-/**
- * Before → after shares (dumbbell rows on one 0–100% axis): renewables and
- * fossil share of generation in the reference year, and after the plan; any
- * basket generation not replaced by new renewables is shown as its own share.
- */
-function ShareShift({ shares, name }) {
-  const ref = useRef(null);
-  const svgRef = useRef(null);
-  const { width } = useSize(ref);
-  const tokens = useMemo(() => readTokens(['color-ink', 'color-ink-muted', 'color-accent', 'color-rule']), []);
-  const rows = [
-    { label: 'Renewables', before: shares.before.renewables, after: shares.after.renewables, color: FUEL_BY_KEY.get('otherRe').color },
-    { label: 'Fossil', before: shares.before.fossil, after: shares.after.fossil, color: FUEL_BY_KEY.get('coal').color },
-    ...(shares.after.notReplaced > 0.0005 ? [{ label: 'Not replaced', before: 0, after: shares.after.notReplaced, color: tokens['color-accent'], gap: true }] : []),
-  ];
-  const ROW = 22;
-  useEffect(() => {
-    if (!width) return;
-    const L = 92;
-    const x = d3.scaleLinear().domain([0, 1]).range([L, width - 70]);
-    const svg = d3.select(svgRef.current).attr('width', width).attr('height', rows.length * ROW + 24);
-    svg.selectAll('*').remove();
-    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${rows.length * ROW + 4})`)
-      .call(d3.axisBottom(x).ticks(4, '%').tickSize(-(rows.length * ROW)).tickSizeOuter(0));
-    rows.forEach((r, i) => {
-      const y = i * ROW + ROW / 2 + 2;
-      svg.append('text').attr('class', 'bal-label').attr('x', 0).attr('y', y).attr('dy', '0.35em').text(r.label);
-      svg.append('line').attr('x1', x(r.before)).attr('x2', x(r.after)).attr('y1', y).attr('y2', y).attr('stroke', tokens['color-ink-muted']).attr('stroke-width', 2);
-      if (!r.gap) svg.append('circle').attr('cx', x(r.before)).attr('cy', y).attr('r', 4.5).attr('fill', '#ffffff').attr('stroke', tokens['color-ink']).attr('stroke-width', 1.25);
-      svg.append('circle').attr('cx', x(r.after)).attr('cy', y).attr('r', 5).attr('fill', r.color).attr('stroke', tokens['color-ink']).attr('stroke-width', 1);
-      svg.append('text').attr('class', 'bal-value').attr('x', width - 66).attr('y', y).attr('dy', '0.35em')
-        .text(r.gap ? `${(r.after * 100).toFixed(1)}%` : `${Math.round(r.before * 100)}% → ${Math.round(r.after * 100)}%`);
-    });
-  }, [width, shares]); // eslint-disable-line react-hooks/exhaustive-deps
-  const b = Math.round(shares.before.renewables * 100);
-  const a = Math.round(shares.after.renewables * 100);
-  return (
-    <div ref={ref} className="balance-chart">
-      <p className="shift-lede">
-        Renewables: <strong>{b}%</strong> of {name}’s electricity in {REFERENCE_YEAR} → <strong>{a}%</strong> after the plan, if total generation stays at the {REFERENCE_YEAR} level
-        {shares.shortfallTwh > 0.05 && <>; <strong>{shares.shortfallTwh.toFixed(1)} TWh</strong> of the basket’s generation is not replaced by new renewables</>}.
-      </p>
-      <svg ref={svgRef} role="img" aria-label={`Renewables ${b}% before, ${a}% after; fossil ${Math.round(shares.before.fossil * 100)}% before, ${Math.round(shares.after.fossil * 100)}% after.`} />
-      <p className="legend-note shift-key">
-        <span className="dot-open" aria-hidden="true" /> {REFERENCE_YEAR} <span className="dot-filled" aria-hidden="true" /> after the plan
-      </p>
-    </div>
   );
 }

@@ -37,7 +37,7 @@ import { geoArea, geoCentroid, geoContains, range as d3range } from 'd3';
 import { feature as topoFeature } from 'topojson-client';
 import { topology } from 'topojson-server';
 import { FUEL_GROUPS, FOSSIL_KEYS, fuelGroupOf, isKnownFuel } from '../src/data/fuel.js';
-import { REFERENCE_YEAR, generation2017 } from '../src/data/derive.js';
+import { REFERENCE_YEAR, generationForTotals } from '../src/data/derive.js';
 
 const require = createRequire(import.meta.url);
 const isoCountries = require('i18n-iso-countries');
@@ -380,7 +380,7 @@ for (const [iso3, c] of byCountry) {
     if (p.year !== null) yearKnown++;
     else mwYearUnknown += p.mw;
     if (p.owner) ownerKnown++;
-    const g = generation2017(p);
+    const g = generationForTotals(p); // capacity factor > 100% capped at capacity × 8,760 h (D61)
     if (g.source) gen[g.source] += g.gwh;
     else gen.missing++;
   }

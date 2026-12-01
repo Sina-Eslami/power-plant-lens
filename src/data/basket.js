@@ -8,7 +8,7 @@
  * computed: that needs emission factors per fuel that are not in our data.
  */
 import { FUEL_GROUPS, FOSSIL_KEYS } from './fuel.js';
-import { capacityFactor, generation2017, REFERENCE_YEAR } from './derive.js';
+import { generationForTotals, REFERENCE_YEAR } from './derive.js';
 
 const at = (series, key, year) => {
   if (!series) return null;
@@ -25,13 +25,20 @@ export function summarizeBasket(plants, country, owid) {
   const year = REFERENCE_YEAR;
   const fossil = plants.filter((p) => FOSSIL_KEYS.includes(p.group));
   const sum = (list, f) => list.reduce((s, p) => s + (f(p) ?? 0), 0);
-  const gen = { reported: 0, estimated: 0, missing: 0 };
+  const gen = { reported: 0, estimated: 0, missing: 0, capped: 0 };
   for (const p of plants) {
-    const g = generation2017(p);
+    const g = generationForTotals(p);
     if (g.source) gen[g.source] += g.gwh;
     else gen.missing++;
+    if (g.capped) gen.capped++;
   }
-  const fossilGwh = sum(fossil, (p) => generation2017(p).gwh);
+  const fossilGwh = sum(fossil, (p) => generationForTotals(p).gwh);
+  // Sanity check against the national reference (D61): basket TWh per fossil fuel vs. OWID's national TWh for that fuel.
+  const byFuel = FOSSIL_KEYS.map((key) => {
+    const list = fossil.filter((p) => p.group === key);
+    return { key, label: FUEL_GROUPS.find((g) => g.key === key).label, basketTwh: sum(list, (p) => generationForTotals(p).gwh) / 1000, nationalTwh: at(owid, `${key}Twh`, year) };
+  }).filter((f) => f.basketTwh > 0);
+  const overNational = byFuel.filter((f) => f.nationalTwh != null && f.basketTwh > f.nationalTwh * 1.005);
   const owidFossilTwh = ['coalTwh', 'oilTwh', 'gasTwh'].reduce((s, k) => s + (at(owid, k, year) ?? 0), 0) || null;
   const retiredByGroup = Object.fromEntries(FUEL_GROUPS.map((g) => [g.key, 0]));
   for (const p of plants) retiredByGroup[p.group] += p.mw;
@@ -48,7 +55,8 @@ export function summarizeBasket(plants, country, owid) {
     /** Share of national fossil generation (OWID coal+oil+gas TWh) that the basket's fossil plants produced in 2017. */
     shareOfFossilGeneration: owidFossilTwh ? fossilGwh / 1000 / owidFossilTwh : null,
     shareOfDemand: at(owid, 'demandTwh', year) ? (gen.reported + gen.estimated) / 1000 / at(owid, 'demandTwh', year) : null,
-    flagged: plants.filter((p) => capacityFactor(p)?.outOfRange).length,
+    byFuel,
+    overNational,
     remaining: FUEL_GROUPS.map((g) => {
       const total = country.groups?.[g.key]?.mw ?? 0;
       return { ...g, total, retired: retiredByGroup[g.key], remaining: total - retiredByGroup[g.key] };

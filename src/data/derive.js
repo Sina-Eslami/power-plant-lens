@@ -20,6 +20,20 @@ export function generation2017(p) {
 }
 
 /**
+ * 2017 generation as used in every TOTAL (basket, coverage, shares): a value
+ * above capacity × 8,760 h (capacity factor > 100%) is physically impossible
+ * and is capped at that maximum (D61). The table and tooltip keep showing the
+ * recorded value with its warning badge.
+ * @returns {{ gwh: number|null, source: 'reported'|'estimated'|null, capped: boolean }}
+ */
+export function generationForTotals(p) {
+  const g = generation2017(p);
+  const max = p.mw > 0 ? p.mw * 8.76 : null;
+  if (g.gwh == null || max == null || g.gwh <= max) return { ...g, capped: false };
+  return { ...g, gwh: max, capped: true };
+}
+
+/**
  * capacity_factor_2017 = generation_gwh_2017 / (capacity_mw × 8.76).
  * Values outside [0, 1] are physically impossible (200 plants, mostly negative
  * reported generation = net consumption of e.g. pumped storage, or reporting

@@ -425,6 +425,30 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 ### D59. Assumption controls tidied
 - **Decision:** each control shows label, value with unit, slider (and an exact km² field for land); one "reset" for all. The per-slider "Default · source" disclosures (D48) and "x GW could fit" notes are removed. The defaults and their sources are listed once under "Method & sources".
 
+### D60. One summary chart in the Phase-out tab (supersedes the dot plot of D50)
+- **Decision:** the "Electricity mix before → after" dot plot is removed. The energy-balance bar chart (basket's 2017 generation vs. the plan's new solar + wind, demand as reference) is the single summary. The before → after renewables share is one line under its title ("Renewables share of 2017 electricity: 33% → 39% with this plan · 211.3 TWh not replaced"). The model assumption moves into the chart's one ⓘ.
+- **Why:** the two charts showed the same effect twice; one view per question (Munzner: avoid redundant views that cost screen space).
+
+### D61. Generation totals: impossible values capped, checked against the national total
+- **Problem found in review:** Germany with all coal in the basket showed **263.6 TWh**, more than national coal generation in 2017 (OWID: 241.3 TWh). Three plants with a capacity factor above 100% (e.g. Neurath at 150%) were counted as recorded.
+- **Decision:**
+  - In every total (basket, shares, coverage), a plant's 2017 generation is capped at capacity × 8,760 h (`generationForTotals`). The table and tooltip still show the recorded value with its ⚠ badge, and the Phase-out tab shows "⚠ N values capped at 100% CF".
+  - Per fossil fuel, the basket total is compared with OWID's national TWh for that fuel. Where it is higher (by more than 0.5%), the KPI shows "⚠ above national" and its ⓘ gives both numbers; nothing is hidden or rescaled.
+- **Results (all coal in the basket):**
+
+  | Country | Coal plants | Before (TWh) | After (TWh) | OWID coal 2017 | Basket / national | Share of fossil gen. | Share of demand |
+  |---|---|---|---|---|---|---|---|
+  | Germany | 96 | 263.6 | 249.9 | 241.3 | 103.6% (flagged) | 75% → 71% | 45% → 42% |
+  | India | 253 | 940.0 | 940.0 | 1,115.2 | 84.3% | 78% | 64% |
+  | South Africa | 17 | 229.7 | 229.7 | 228.7 | 100.4% (flagged) | 100% | 92% |
+
+- **Why Germany is still above:** 83 TWh of Germany's coal total is WRI's *modelled* estimate (no reported value), and plant-level reporting differs from national statistics (e.g. net vs. gross generation, CHP plants classified as coal). South Africa's coal is entirely WRI-estimated.
+- **Theory:** numbers must survive scrutiny. Physically impossible values are bounded in aggregates but stay visible at the item level, and every aggregate is reconciled with an independent national reference.
+
+### D62. Positive toggles for new renewables
+- **Decision:** "☑ No new solar / onshore wind / offshore wind" (double negatives, checked by default) became "☐ Add new solar / onshore wind / offshore wind", off by default. When on, the amount (km² or GW) is set with a slider; generation comes from the Potential tab's settings, best land first, capped at the remaining potential (D46).
+- **Theory:** controls state the action they perform (Nielsen: match between system and the real world); negated labels raise the error rate.
+
 ## Explanations removed from UI (for report)
 
 The text below was removed from the interface in D54. It is kept verbatim (with example values for Germany, 2017) for use in the report and presentation.
@@ -485,6 +509,7 @@ The text below was removed from the interface in D54. It is kept verbatim (with 
 - Intro: "Impact of the N plants in the phase-out basket for Germany." / "The basket for Germany is empty. Click plants on the map or in the plant comparison to add them."
 - Data notes, shortened to items: "N plants without 2017 generation data (not in the GWh total)."; "⚠ N plants with an impossible capacity factor (counted as recorded)."; "N non-fossil plants in the basket (counted in MW, not in fossil shares)."
 - New-build heading: "best land first, within the potential (Potential tab)"; result notes "(capped at the remaining potential)" and "no remaining potential at these assumptions".
+- The whole "Electricity mix before → after" dot plot (D60) and its ⓘ.
 - Mix chart: "Open dot = 2017, filled dot = after the plan. Assumes total generation stays at the 2017 level: new renewables replace the basket first, any surplus displaces other fossil generation, any shortfall ('not replaced') must come from imports, remaining plants, storage or lower demand." Replaced by a key and an ⓘ.
 - Energy balance title: "Energy balance check, not a firm replacement plan". Hover text: "Annual energy only. Solar and wind vary by hour and season, while fossil plants can run on demand, so replacing them also needs storage, grid capacity and backup. Equal TWh per year is a necessary check, not proof that the replacement works." Now an ⓘ.
 - Energy balance note: "The plan adds no new solar or wind (set new build above), so nothing replaces the basket yet." / "Add plants to the basket to compare."
