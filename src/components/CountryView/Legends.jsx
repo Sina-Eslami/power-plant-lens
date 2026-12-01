@@ -48,7 +48,8 @@ export function FuelLegend({ groups, totalMw, hidden = [], onToggle }) {
                       className="fuel-toggle"
                       aria-pressed={!isHidden}
                       aria-label={`${g.label}: ${isHidden ? 'hidden' : 'shown'} on the map`}
-                      onClick={() => onToggle(g.key)}
+                      title="Click to show or hide. Shift+click to show only this fuel."
+                      onClick={(event) => onToggle(g.key, event.shiftKey)}
                     >
                       <span className="swatch" style={{ background: isHidden ? 'transparent' : g.color, borderColor: g.color }} aria-hidden="true" />
                       {g.label}
@@ -67,29 +68,6 @@ export function FuelLegend({ groups, totalMw, hidden = [], onToggle }) {
           })}
         </tbody>
       </table>
-    </figure>
-  );
-}
-
-/** Filled vs hollow marker = commissioning year known vs unknown (README Rule 3). */
-export function AgeLegend({ country }) {
-  if (!country.plants) return null;
-  const unknown = country.plants - country.yearKnown;
-  return (
-    <figure className="legend">
-      <figcaption className="legend-title">
-        Commissioning year <span className="legend-channel">fill</span>
-      </figcaption>
-      <ul className="age-legend">
-        <li>
-          <svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6" className="age-known" /></svg>
-          Known ({formatInt(country.yearKnown)})
-        </li>
-        <li>
-          <svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5.3" className="age-unknown" /></svg>
-          Unknown ({formatInt(unknown)})
-        </li>
-      </ul>
     </figure>
   );
 }

@@ -7,7 +7,7 @@
  * added later gets the same, already-loaded data for free.
  */
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { feature, mesh } from 'topojson-client';
+import { feature, merge, mesh } from 'topojson-client';
 
 const DataContext = createContext(null);
 const url = (file) => `${import.meta.env.BASE_URL}data/${file}`;
@@ -39,6 +39,7 @@ export function DataProvider({ children }) {
             countryById: new Map(countryList.map((c) => [c.iso3, c])),
             /** Features drawn on the globe (one per map unit). */
             globeFeatures: countries,
+            globeLand: merge(topo, topo.objects.countries.geometries),
             /** Geometry lookup for the country view; includes territory outlines that are not separate globe units. */
             featureById: new Map([...countries, ...territories].map((f) => [f.id, f])),
             /** Shared borders only (drawn once, not twice per neighbour pair). */

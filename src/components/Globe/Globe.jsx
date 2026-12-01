@@ -22,11 +22,13 @@ import { readTokens, SEQ_RAMP } from '../../design/tokens.js';
 import { formatInt, formatMw } from '../../lib/format.js';
 import Tooltip, { TooltipRow } from '../Tooltip/Tooltip.jsx';
 import { createGlobe } from './globeRenderer.js';
+import { createGlobeLayers } from './globeLayers.js';
 import './Globe.css';
 
 const TOKEN_NAMES = {
   ocean: 'color-ocean', oceanShade: 'color-ocean-shade', graticule: 'color-graticule',
   landNoData: 'color-land-nodata', hatch: 'color-hatch', borderLand: 'color-border-land',
+  landNeutral: 'color-map-neighbour', landFocus: 'color-map-focus', borderNeutral: 'color-map-neighbour-edge',
   accent: 'color-accent', accentStrong: 'color-accent-strong', ink: 'color-ink',
   ruleStrong: 'color-rule-strong', halo: 'color-halo',
 };
@@ -36,21 +38,19 @@ const CLASS_WIDTH = 20;
 const classOfShare = (v) => (v == null ? -1 : Math.min(SEQ_RAMP.length - 1, Math.floor(Math.max(0, v) / CLASS_WIDTH)));
 const classLabel = (i) => `${i * CLASS_WIDTH}–${(i + 1) * CLASS_WIDTH}%`;
 
-/**
- * `embedded`: the landing view inside the map panel before a country is chosen
- * (D67); after selection the plant map takes over country selection.
- */
-export default function Globe({ embedded = false }) {
-  const { globeFeatures, borders, countryById, fossilShare, meta } = useData();
+export default function Globe({ embedded = false, hidden = false, layerBridge }) {
+  const { globeFeatures, globeLand, borders, countryById, fossilShare, meta } = useData();
   const { state, actions } = useSelection();
   const reducedMotion = useReducedMotion();
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
   const globeRef = useRef(null);
+  const layersRef = useRef(null);
   const { width, height } = useSize(wrapRef);
   const [tip, setTip] = useState(null); // { id, x, y }
   const [announce, setAnnounce] = useState('');
   const [year, setYear] = useState(meta.referenceYear);
+  const [resourceValue, setResourceValue] = useState(null);
 
   const yearIndex = fossilShare.years.indexOf(year);
   const shareOf = (id) => fossilShare.values[id]?.[yearIndex] ?? null;
@@ -82,6 +82,30 @@ export default function Globe({ embedded = false }) {
     },
     onInteractStart() {
       setTip(null);
+      setResourceValue(null);
+      layerBridge?.current.layer?.onHoverPlant(null);
+      layersRef.current?.clearStep();
+    },
+    onLayerHover(point, x, y) {
+      const layer = layerBridge?.current.layer;
+      if (!layer) return false;
+      layersRef.current.clearStep();
+      const plant = layer.placing ? null : layersRef.current.plantAt(point);
+      layer.onHoverPlant(plant, x, y);
+      setResourceValue(layersRef.current.resourceAt(point));
+      return !!plant || layer.placing;
+    },
+    onLayerClick(point, shiftKey) {
+      const layer = layerBridge?.current.layer;
+      if (!layer) return false;
+      if (layer.placing) {
+        const location = layersRef.current.locationAt(point);
+        if (location) layer.onPlace(location);
+        return true;
+      }
+      const plant = !shiftKey && layersRef.current.plantAt(point);
+      if (plant) layer.onClickPlant(plant);
+      return !!plant;
     },
   };
 
@@ -90,8 +114,10 @@ export default function Globe({ embedded = false }) {
     const tokens = readTokens(Object.values(TOKEN_NAMES));
     const colors = Object.fromEntries(Object.entries(TOKEN_NAMES).map(([key, name]) => [key, tokens[name]]));
     colors.ramp = SEQ_RAMP;
+    const layers = createGlobeLayers(() => globeRef.current?.redraw());
     const globe = createGlobe(canvasRef.current, {
       features: globeFeatures,
+      land: globeLand,
       borders,
       classOf: (id) => classOfShare(shareRef.current(id)),
       colors,
@@ -99,32 +125,68 @@ export default function Globe({ embedded = false }) {
         onHover: (...a) => cb.current.onHover(...a),
         onSelect: (...a) => cb.current.onSelect(...a),
         onInteractStart: () => cb.current.onInteractStart(),
+        drawLayers: (frame) => layers.draw(frame),
+        onLayerHover: (...a) => cb.current.onLayerHover(...a),
+        onLayerClick: (...a) => cb.current.onLayerClick(...a),
       },
     });
     globeRef.current = globe;
-    return () => globe.destroy();
-  }, [globeFeatures, borders]);
+    layersRef.current = layers;
+    if (layerBridge) {
+      layerBridge.current.setLayer = layers.setLayer;
+      layers.setLayer(layerBridge.current.layer);
+    }
+    return () => {
+      if (layerBridge) layerBridge.current.setLayer = null;
+      layers.destroy();
+      globe.destroy();
+    };
+  }, [globeFeatures, globeLand, borders, layerBridge]);
 
   useEffect(() => globeRef.current?.resize(width, height), [width, height]);
   useEffect(() => globeRef.current?.setClasses((id) => classOfShare(shareRef.current(id))), [yearIndex]);
+  useEffect(() => setResourceValue(null), [state.main, state.resourceLayer]);
 
   useEffect(() => {
     globeRef.current?.setHighlight({ main: state.main, hovered: state.hovered, comparison: state.comparison });
   }, [state.main, state.hovered, state.comparison]);
 
-  // Rotate to the main country whenever it changes, from ANY view.
-  // The first rotation (e.g. from a #NLD link) jumps; later ones animate.
-  const first = useRef(true);
+  const focusedCountry = useRef(undefined);
+  const ready = !!width && !!height && !hidden;
   useEffect(() => {
+    if (!ready || focusedCountry.current === state.main) return;
+    const animate = focusedCountry.current !== undefined && !reducedMotion;
+    focusedCountry.current = state.main;
     const c = state.main && countryById.get(state.main);
-    if (c?.center && width) {
-      globeRef.current.rotateTo(c.center, { animate: !first.current && !reducedMotion });
-      first.current = false;
-    }
-  }, [state.main, countryById, reducedMotion, width]);
+    if (c?.center) globeRef.current?.focusCountry(c.iso3, c.center, { animate });
+    else if (!state.main) globeRef.current?.focusCountry(null, [0, 0], { animate: false });
+  }, [state.main, countryById, reducedMotion, ready]);
 
   function onKeyDown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const g = globeRef.current;
+    const layer = layerBridge?.current.layer;
+    if (layer && !layer.placing && ['n', 'p'].includes(e.key.toLowerCase())) {
+      e.preventDefault();
+      const next = layersRef.current.stepPlant(e.key.toLowerCase() === 'n' ? 1 : -1);
+      if (next) {
+        const rect = canvasRef.current.getBoundingClientRect();
+        layer.onHoverPlant(next.plant, rect.left + next.x, rect.top + next.y);
+        setTip(null);
+        setAnnounce(`${next.plant.name}, ${next.plant.fuel}, ${formatMw(next.plant.mw)}. Press Enter to toggle retirement.`);
+      }
+      return;
+    }
+    if (layer && e.key === 'Enter' && !e.shiftKey) {
+      const center = [width / 2, height / 2];
+      const plant = layer.keyboardPlant;
+      if (layer.placing || plant) {
+        e.preventDefault();
+        if (layer.placing) layer.onPlace(layersRef.current.locationAt(center));
+        else layer.onClickPlant(plant);
+        return;
+      }
+    }
     const step = e.shiftKey ? 30 : 10;
     const keys = {
       ArrowLeft: () => g.nudge(step, 0),
@@ -145,6 +207,8 @@ export default function Globe({ embedded = false }) {
     e.preventDefault();
     keys[e.key]();
     if (e.key === 'Enter' && e.shiftKey) return; // keep the compare announcement
+    layer?.onHoverPlant(null);
+    layersRef.current?.clearStep();
     // Keyboard users get the same details as hover, for the country at the centre.
     const id = g.featureAtCenter();
     actions.setHovered(id);
@@ -158,21 +222,22 @@ export default function Globe({ embedded = false }) {
 
   const label = useMemo(
     () =>
-      `Globe of ${globeFeatures.length} countries, shaded by fossil share of electricity in ${year}. ${mainName ? `Advising: ${mainName}. ` : ''}` +
+      `Globe of ${globeFeatures.length} countries. ${mainName ? `Advising: ${mainName}. ` : `Shaded by fossil share of electricity in ${year}. `}` +
       'Drag to rotate, scroll to zoom, click a country to advise it, shift-click to add it to the comparison. ' +
-      'Keyboard: arrow keys rotate, plus and minus zoom, Enter selects the country at the centre, Shift+Enter adds it to the comparison.',
+      'Keyboard: arrow keys rotate, plus and minus zoom, Enter selects the country at the centre, Shift+Enter adds it to the comparison.' +
+      (mainName ? ' N and P step through visible power plants. Enter toggles the highlighted plant in the phase-out plan.' : ''),
     [globeFeatures.length, mainName, year],
   );
 
   return (
-    <Wrapper embedded={embedded}>
-      <header className="panel-header">
-        <h2 id={embedded ? 'country-title' : 'globe-title'} className="panel-title">World overview</h2>
-      </header>
+    <Wrapper embedded={embedded} hidden={hidden}>
+      {!state.main && <header className="panel-header">
+        <h2 id="globe-title" className="panel-title">World overview</h2>
+      </header>}
       <div className="globe-wrap" ref={wrapRef}>
         <canvas
           ref={canvasRef}
-          className="globe-canvas"
+          className={state.placement ? 'globe-canvas is-placing' : 'globe-canvas'}
           role="img"
           aria-label={label}
           tabIndex={0}
@@ -180,11 +245,14 @@ export default function Globe({ embedded = false }) {
           onBlur={() => {
             setTip(null);
             actions.setHovered(null);
+            layerBridge?.current.layer?.onHoverPlant(null);
+            layersRef.current?.clearStep();
           }}
         />
+        {resourceValue && <div className="resource-readout" aria-hidden="true">{resourceValue}</div>}
       </div>
 
-      <div className="globe-legend" role="group" aria-labelledby="globe-legend-title">
+      {!state.main && <div className="globe-legend" role="group" aria-labelledby="globe-legend-title">
         <div className="globe-legend-head">
           <span id="globe-legend-title" className="legend-title">
             Fossil share of electricity <span className="legend-channel">lightness</span>
@@ -224,10 +292,10 @@ export default function Globe({ embedded = false }) {
           <li><span className="outline-swatch is-compare" aria-hidden="true" />Comparison</li>
         </ul>
         <p className="legend-note globe-source">Source: Our World in Data (Ember, Energy Institute)</p>
-      </div>
+      </div>}
 
       <p className="sr-only" aria-live="polite">{announce}</p>
-      {hovered && (
+      {!hidden && hovered && (
         <Tooltip x={tip.x} y={tip.y}>
           <div className="tooltip-title">{hovered.name}</div>
           <TooltipRow label={`Fossil share ${year}`} muted={shareOf(hovered.iso3) == null}>
@@ -250,10 +318,10 @@ export default function Globe({ embedded = false }) {
   );
 }
 
-function Wrapper({ embedded, children }) {
+function Wrapper({ embedded, hidden, children }) {
   return embedded
-    ? <div className="globe-panel is-embedded">{children}</div>
-    : <section className="panel globe-panel" aria-labelledby="globe-title">{children}</section>;
+    ? <div className="globe-panel is-embedded" hidden={hidden}>{children}</div>
+    : <section className="panel globe-panel" aria-labelledby="globe-title" hidden={hidden}>{children}</section>;
 }
 
 function describe(c, share, year) {

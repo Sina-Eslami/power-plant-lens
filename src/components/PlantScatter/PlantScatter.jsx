@@ -159,8 +159,6 @@ function ScatterPanel({ iso3, state, actions }) {
       const fill = colorEnc.of(p);
       if (fill == null) {
         ctx.lineWidth = 1; ctx.strokeStyle = tokens.subtle; ctx.stroke(); // unknown colour value
-      } else if (p.year == null && colorEnc.kind === 'fuel') {
-        ctx.lineWidth = 1.4; ctx.strokeStyle = fill; ctx.stroke(); // hollow = unknown year (as on the map)
       } else {
         ctx.fillStyle = fill; ctx.fill();
         if (!dim) { ctx.globalAlpha = 1; ctx.lineWidth = 0.5; ctx.strokeStyle = tokens.stroke; ctx.stroke(); }

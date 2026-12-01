@@ -12,6 +12,7 @@
   touch-action: none; /* we handle pinch / drag ourselves */
 }
 .globe-canvas.is-dragging { cursor: grabbing; }
+.globe-canvas.is-placing:not(.is-dragging) { cursor: crosshair; }
 .globe-canvas:focus-visible {
   outline: 3px solid var(--color-accent);
   outline-offset: -3px;
@@ -75,3 +76,4 @@
 
 /* Landing view inside the map panel (D67). */
 .globe-panel.is-embedded { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.globe-panel[hidden] { display: none; }

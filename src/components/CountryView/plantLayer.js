@@ -15,10 +15,6 @@
  * transparent so overlaps stay visible; a thin dark stroke keeps pale hues
  * (solar yellow, wind sky blue) legible on the light map.
  *
- * SHAPE FILL = AGE KNOWN: filled disc = commissioning year known; hollow ring
- * = unknown (50.06% of all plants). Fill/no-fill is a separable channel from
- * hue and size, so the age uncertainty is visible without hiding the plant.
- *
  * MARKS ON TOP: basket = accent ring (selection colour), hover = ink ring,
  * brush = everything outside the brush is faded (focus + context).
  */
@@ -34,11 +30,16 @@ export function projectPlants(plants, projection) {
     x[i] = xy[0];
     y[i] = xy[1];
   });
-  const tree = quadtree()
-    .x((i) => x[i])
-    .y((i) => y[i])
-    .addAll(plants.map((_, i) => i).filter((i) => Number.isFinite(x[i])));
-  return { x, y, tree };
+  let tree;
+  return {
+    x, y,
+    get tree() {
+      return tree ??= quadtree()
+        .x((i) => x[i])
+        .y((i) => y[i])
+        .addAll(plants.map((_, i) => i).filter((i) => Number.isFinite(x[i])));
+    },
+  };
 }
 
 /**
@@ -47,11 +48,11 @@ export function projectPlants(plants, projection) {
  * @param basket   Set of plant indices in the phase-out basket
  * @param hovered  index of the hovered plant (shared across views) or null
  */
-export function drawPlants(ctx, { plants, projected, transform, radius, color, width, height, dpr, visible, brushed, basket, hovered, colors, labels = false }) {
+export function drawPlants(ctx, { plants, projected, transform, radius, color, width, height, dpr, visible, brushed, basket, hovered, colors, labels = false, clear = true }) {
   const { x, y } = projected;
   const { k, x: tx, y: ty } = transform;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, width, height);
+  if (clear) ctx.clearRect(0, 0, width, height);
   const onScreen = (sx, sy, r) => sx > -r && sx < width + r && sy > -r && sy < height + r;
 
   // Two passes when brushing: dimmed context first, brushed plants on top.
@@ -66,34 +67,15 @@ export function drawPlants(ctx, { plants, projected, transform, radius, color, w
       if (!onScreen(sx, sy, r)) continue;
       const fuel = color(plants[i].group);
       const dim = pass === 0;
-      if (plants[i].year != null) {
-        // Known commissioning year: filled disc + dark hairline (keeps pale hues legible).
-        ctx.beginPath();
-        ctx.arc(sx, sy, r, 0, 2 * Math.PI);
-        ctx.globalAlpha = dim ? 0.12 : 0.85;
-        ctx.fillStyle = fuel;
-        ctx.fill();
-        if (!dim) {
-          ctx.globalAlpha = 1;
-          ctx.lineWidth = 0.6;
-          ctx.strokeStyle = colors.stroke;
-          ctx.stroke();
-        }
-      } else {
-        // Unknown commissioning year: HOLLOW ring (Rule 3: never drawn as if age 0, never dropped).
-        ctx.globalAlpha = dim ? 0.15 : 1;
-        const rh = Math.max(r, 2.25); // smallest ring that still shows a hole
-        if (!dim) {
-          ctx.beginPath();
-          ctx.arc(sx, sy, rh, 0, 2 * Math.PI);
-          ctx.lineWidth = 0.6;
-          ctx.strokeStyle = colors.stroke;
-          ctx.stroke();
-        }
-        ctx.beginPath();
-        ctx.arc(sx, sy, Math.max(0.5, rh - 0.9), 0, 2 * Math.PI);
-        ctx.lineWidth = 1.4;
-        ctx.strokeStyle = fuel;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, 2 * Math.PI);
+      ctx.globalAlpha = dim ? 0.12 : 0.85;
+      ctx.fillStyle = fuel;
+      ctx.fill();
+      if (!dim) {
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 0.6;
+        ctx.strokeStyle = colors.stroke;
         ctx.stroke();
       }
     }

@@ -23,9 +23,7 @@
  * reduced to limit overlap (Ruhr area at 28 px); the min/max ratio, and thus
  * the share of plants drawn to scale, stays about the same.
  * MINIMUM RADIUS: smaller plants are drawn at R_MIN so they stay
- * visible and hoverable (slight overstatement, stated in the legend). Hollow
- * markers (unknown age) get at least 2.25 px, the smallest ring with a visible
- * hole (plantLayer.js).
+ * visible and hoverable (slight overstatement, stated in the legend).
  *
  * HUE: fuel group (src/data/fuel.js). Hue is the strongest channel for
  * categorical data and is not confused with size.

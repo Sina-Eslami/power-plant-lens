@@ -158,6 +158,7 @@ function reducer(state, action) {
     case 'setHiddenFuels':
       return { ...state, hiddenFuels: action.keys };
     case 'toggleFuel': {
+      if (action.isolate) return { ...state, hiddenFuels: FUEL_GROUPS.filter((group) => group.key !== action.key).map((group) => group.key) };
       const hidden = state.hiddenFuels.includes(action.key);
       return { ...state, hiddenFuels: hidden ? state.hiddenFuels.filter((k) => k !== action.key) : [...state.hiddenFuels, action.key] };
     }
@@ -235,7 +236,7 @@ export function SelectionProvider({ children, isValid = () => true }) {
       resetAssumptions: () => dispatch({ type: 'resetAssumptions' }),
       /** key: 'solar' | 'wind' (km² of new land) | 'offshore' (GW); 0 = no new build. */
       setNewBuild: (key, value) => dispatch({ type: 'setNewBuild', key, value }),
-      toggleFuel: (key) => dispatch({ type: 'toggleFuel', key }),
+      toggleFuel: (key, isolate = false) => dispatch({ type: 'toggleFuel', key, isolate }),
       setTab: (tab) => dispatch({ type: 'setTab', tab }),
       setCompareMaps: (on) => dispatch({ type: 'setCompareMaps', on }),
       /** draft: { name, tech, mw, cf } → placement mode on the map of iso3. */

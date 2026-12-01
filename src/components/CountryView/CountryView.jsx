@@ -18,7 +18,7 @@
  * Clicking a plant (or Enter on a stepped plant) toggles it in the shared
  * phase-out basket (T2).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { owidValue, useData, useOwid, usePlants, useRenewables, useRivers } from '../../state/data.jsx';
 import { RESOURCE_RAMPS } from '../../design/tokens.js';
 import { classBreaks } from './resourceLayer.js';
@@ -34,7 +34,7 @@ import Info from '../Info/Info.jsx';
 import Tooltip, { TooltipRow } from '../Tooltip/Tooltip.jsx';
 import Globe from '../Globe/Globe.jsx';
 import PlantMap from './PlantMap.jsx';
-import { AgeLegend, FuelLegend, SizeLegend } from './Legends.jsx';
+import { FuelLegend, SizeLegend } from './Legends.jsx';
 import { computeParts } from './parts.js';
 import { makeRadius } from './encoding.js';
 import { geoBounds, geoContains } from 'd3';
@@ -67,14 +67,18 @@ export function useComparing() {
 
 export default function CountryView({ role = 'main' }) {
   const { state } = useSelection();
+  const layerBridge = useRef({ layer: null, setLayer: null });
   const comparing = useComparing();
   const iso3 = role === 'compare' ? (comparing ? state.comparison[0] : null) : state.main;
   const other = comparing ? (role === 'compare' ? state.main : state.comparison[0]) : null;
+  const showPlantMap = !!iso3 && (comparing || state.presenting);
+  const showGlobeLayers = role === 'main' && !!iso3 && !showPlantMap;
   if (role === 'compare' && !iso3) return null;
   return (
-    <section className={role === 'compare' ? 'panel country-panel is-compare' : 'panel country-panel'} aria-labelledby={role === 'compare' ? 'country-title-compare' : 'country-title'}>
-      {/* Keyed by country: zoom, focus and tooltip state reset on every new selection. */}
-      {iso3 ? <CountryDetail key={iso3} iso3={iso3} role={role} other={other} /> : <Globe embedded />}
+    <section className={`panel country-panel${role === 'compare' ? ' is-compare' : ''}${showGlobeLayers ? ' has-globe-layers' : ''}`}
+      aria-labelledby={role === 'compare' ? 'country-title-compare' : iso3 ? 'country-title' : 'globe-title'}>
+      {role === 'main' && <Globe embedded hidden={showPlantMap} layerBridge={layerBridge} />}
+      {iso3 && <CountryDetail key={iso3} iso3={iso3} role={role} other={other} layerBridge={showGlobeLayers ? layerBridge : null} />}
     </section>
   );
 }
@@ -88,7 +92,7 @@ function partLabel(part) {
   return part.isMain ? partKind(part) : `${partKind(part)} · ${formatLonLat(part.center)}`;
 }
 
-function CountryDetail({ iso3, role = 'main', other = null }) {
+function CountryDetail({ iso3, role = 'main', other = null, layerBridge }) {
   const { countryById, featureById, globeFeatures, meta, fossilShare } = useData();
   const { state, actions } = useSelection();
   const country = countryById.get(iso3);
@@ -181,7 +185,7 @@ function CountryDetail({ iso3, role = 'main', other = null }) {
     const onLand = landIndex.some(({ f, box: [[w, s], [e, n]] }) => lat >= s && lat <= n && (w <= e ? lon >= w && lon <= e : lon >= w || lon <= e) && geoContains(f, placing.point));
     return { ok: !onLand, offshore, msg: onLand ? 'Offshore wind sites must be in water' : null };
   }, [placing, feature, landIndex, country.name]);
-  const preview = placing?.point ? { point: placing.point, valid: !!placementCheck?.ok } : null;
+  const preview = useMemo(() => placing?.point ? { point: placing.point, valid: !!placementCheck?.ok } : null, [placing?.point, placementCheck?.ok]);
 
   // Esc cancels placement.
   useEffect(() => {
@@ -234,104 +238,157 @@ function CountryDetail({ iso3, role = 'main', other = null }) {
   // Presentation: the basket is the focus (everything else faded) and gets name callouts.
   const focusIds = presenting && inBasket.length ? new Set(inBasket.map((p) => p.id)) : brushedIds;
   const boxProps = { ...mapProps, brushedIds: focusIds, labels: presenting };
+  const globePlants = useMemo(() => layerBridge ? {
+    visible: Uint8Array.from(plants, (plant) => !state.hiddenFuels.includes(plant.group)),
+    brushed: brushedIds ? Uint8Array.from(plants, (plant) => brushedIds.has(plant.id)) : null,
+    basket: new Set(plants.flatMap((plant, index) => basketIds.has(plant.id) ? [index] : [])),
+  } : null, [layerBridge, plants, state.hiddenFuels, brushedIds, basketIds]);
+
+  useLayoutEffect(() => {
+    if (!layerBridge) return;
+    const bridge = layerBridge.current;
+    const layer = {
+      ...globePlants, plants, radius, countryFeature: feature, rivers, resource, proposals, preview, placing,
+      hovered: plants.findIndex((plant) => plant.id === state.hoveredPlant),
+      onHoverPlant, onClickPlant, onPlace: actions.setPlacementPoint,
+      keyboardPlant: tip?.plant ?? null,
+    };
+    bridge.layer = layer;
+    bridge.setLayer?.(layer);
+  });
+  useLayoutEffect(() => {
+    if (!layerBridge) return undefined;
+    const bridge = layerBridge.current;
+    return () => {
+      bridge.layer = null;
+      bridge.setLayer?.(null);
+    };
+  }, [layerBridge]);
+
+  const placementDialog = placing && (
+    <div className="placement-panel" role="dialog" aria-label={`Place ${placing.draft.name}`}>
+      <p className="placement-title">
+        <span className="diamond" aria-hidden="true" />
+        <strong>{placing.draft.name}</strong> · {TECH_BY_KEY.get(placing.draft.tech).label} · {formatMw(placing.draft.mw)}
+      </p>
+      <p className={placementCheck && !placementCheck.ok ? 'placement-status is-invalid' : 'placement-status'}>
+        {!placing.point
+          ? 'Choose a site on the map'
+          : placementCheck.ok
+            ? `${formatLonLat(placing.point)}${placementCheck.offshore ? ' · schematic offshore location' : ''}`
+            : placementCheck.msg}
+      </p>
+      <div className="placement-actions">
+        <button type="button" className="chip-button" onClick={actions.cancelPlacement}>Cancel</button>
+        <button type="button" className="chip-button is-primary" disabled={!placementCheck?.ok} onClick={() => actions.confirmPlacement(placementCheck.offshore)}>
+          Confirm site
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <>
-      <header className="country-header">
-        <div>
-          <p className={isCompare ? 'eyebrow is-compare' : 'eyebrow'}>{isCompare ? 'Comparison country' : presenting ? 'Proposed phase-out' : 'Country being advised'}</p>
-          <h2 id={isCompare ? 'country-title-compare' : 'country-title'} className="country-name">
-            {country.name}
-            {!iso3.startsWith('_') && <span className="country-code">{iso3}</span>}
-          </h2>
-        </div>
-        {country.plants > 0 && (
-          <dl className="country-stats">
-            <div>
-              <dt>Fossil electricity {REFERENCE_YEAR}</dt>
-              <dd>{share2017 == null ? <span className="muted">no data</span> : `${Math.round(share2017)}%`}</dd>
-            </div>
-            <div><dt>Capacity</dt><dd>{formatMw(country.mw)}</dd></div>
-            <div>
-              <dt>
-                Coverage
-                {cov && !readOnly && (
-                  <Info label="What coverage means">
-                    The {formatInt(country.plants)} plants in this database produced {formatTwh((cov.reported + cov.estimated) * 1000)} of {country.name}’s{' '}
-                    {formatTwh(cov.national * 1000)} in {REFERENCE_YEAR} ({formatPct(cov.reportedRatio)} reported, the rest estimated by WRI).
-                    {cov.ratio > 1.05 ? ' Above 100%: WRI estimates and national totals disagree, so read it as approximate.' : ' The map does not show the rest.'}
-                  </Info>
-                )}
-              </dt>
-              <dd>{cov ? formatPct(cov.ratio) : <span className="muted">–</span>}</dd>
-            </div>
-          </dl>
-        )}
-      </header>
-
-      {country.plants === 0 && (
-        <p className="notice" role="status">
-          No plants recorded in the database
-        </p>
-      )}
-      {country.plants > 0 && country.plants < FEW_PLANTS && (
-        <p className="notice" role="status">
-          Only {plural(country.plants, 'plant')} recorded: map likely incomplete
-        </p>
-      )}
-
-      {status === 'ready' && focused && !readOnly && (
-        <div className="map-toolbar">
-          <div className="segmented" role="group" aria-label="Plant layers">
-            {LAYERS.map((l) => (
-              <button
-                key={l.key}
-                type="button"
-                aria-pressed={activeLayer === l}
-                className={activeLayer === l ? 'is-on' : ''}
-                onClick={() => actions.setHiddenFuels(l.hidden)}
-              >
-                {l.label}
-              </button>
-            ))}
+      <div className="country-map-controls">
+        <header className="country-header">
+          <div>
+            <p className={isCompare ? 'eyebrow is-compare' : 'eyebrow'}>{isCompare ? 'Comparison country' : presenting ? 'Proposed phase-out' : 'Country being advised'}</p>
+            <h2 id={isCompare ? 'country-title-compare' : 'country-title'} className="country-name">
+              {country.name}
+              {!iso3.startsWith('_') && <span className="country-code">{iso3}</span>}
+            </h2>
           </div>
-          <div className="segmented" role="group" aria-label="Map background layer">
-            {[['off', 'No background'], ['solar', 'Solar'], ['wind', 'Wind'], ['rivers', 'Rivers']].map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={layerKey === k}
-                className={layerKey === k ? 'is-on' : ''}
-                disabled={(k === 'solar' || k === 'wind') && !country.hasRenewables}
-                onClick={() => actions.setResourceLayer(k)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {!activeLayer && (
-            <span className="filter-note">
-              Custom filter ·{' '}
-              <button type="button" className="link-button" onClick={() => actions.setHiddenFuels([])}>show all</button>
-            </span>
+          {country.plants > 0 && (
+            <dl className="country-stats">
+              <div>
+                <dt>Fossil electricity {REFERENCE_YEAR}</dt>
+                <dd>{share2017 == null ? <span className="muted">no data</span> : `${Math.round(share2017)}%`}</dd>
+              </div>
+              <div><dt>Capacity</dt><dd>{formatMw(country.mw)}</dd></div>
+              <div>
+                <dt>
+                  Coverage
+                  {cov && !readOnly && (
+                    <Info label="What coverage means">
+                      The {formatInt(country.plants)} plants in this database produced {formatTwh((cov.reported + cov.estimated) * 1000)} of {country.name}’s{' '}
+                      {formatTwh(cov.national * 1000)} in {REFERENCE_YEAR} ({formatPct(cov.reportedRatio)} reported, the rest estimated by WRI).
+                      {cov.ratio > 1.05 ? ' Above 100%: WRI estimates and national totals disagree, so read it as approximate.' : ' The map does not show the rest.'}
+                    </Info>
+                  )}
+                </dt>
+                <dd>{cov ? formatPct(cov.ratio) : <span className="muted">–</span>}</dd>
+              </div>
+            </dl>
           )}
-          <button
-            type="button"
-            className={state.tab === 'plan' ? 'planning-button is-on' : 'planning-button'}
-            aria-live="polite"
-            onClick={() => actions.setTab('plan')}
-          >
-            <span className="basket-dot" aria-hidden="true" />
-            Planning
-            {(inBasket.length > 0 || proposals.length > 0) && (
-              <span className="planning-counts"> · {inBasket.length} retired · {proposals.length} proposed</span>
-            )}
-          </button>
-        </div>
-      )}
+        </header>
 
+        {country.plants === 0 && (
+          <p className="notice" role="status">
+            No plants recorded in the database
+          </p>
+        )}
+        {country.plants > 0 && country.plants < FEW_PLANTS && (
+          <p className="notice" role="status">
+            Only {plural(country.plants, 'plant')} recorded: map likely incomplete
+          </p>
+        )}
+        {layerBridge && status === 'loading' && <p className="legend-note" role="status">Loading plants…</p>}
+        {layerBridge && status === 'error' && <p className="legend-note" role="status">Could not load plants for {country.name}.</p>}
+
+        {status === 'ready' && focused && !readOnly && (
+          <div className="map-toolbar">
+            <div className="segmented" role="group" aria-label="Plant layers">
+              {LAYERS.map((l) => (
+                <button
+                  key={l.key}
+                  type="button"
+                  aria-pressed={activeLayer === l}
+                  className={activeLayer === l ? 'is-on' : ''}
+                  onClick={() => actions.setHiddenFuels(l.hidden)}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+            <div className="segmented" role="group" aria-label="Map background layer">
+              {[['off', 'No background'], ['solar', 'Solar'], ['wind', 'Wind'], ['rivers', 'Rivers']].map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={layerKey === k}
+                  className={layerKey === k ? 'is-on' : ''}
+                  disabled={(k === 'solar' || k === 'wind') && !country.hasRenewables}
+                  onClick={() => actions.setResourceLayer(k)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {!activeLayer && (
+              <span className="filter-note">
+                Custom filter ·{' '}
+                <button type="button" className="link-button" onClick={() => actions.setHiddenFuels([])}>show all</button>
+              </span>
+            )}
+            <button
+              type="button"
+              className={state.tab === 'plan' ? 'planning-button is-on' : 'planning-button'}
+              aria-live="polite"
+              onClick={() => actions.setTab('plan')}
+            >
+              <span className="basket-dot" aria-hidden="true" />
+              Planning
+              {(inBasket.length > 0 || proposals.length > 0) && (
+                <span className="planning-counts"> · {inBasket.length} retired · {proposals.length} proposed</span>
+              )}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {layerBridge && placing && <div className="globe-placement">{placementDialog}</div>}
       <div className="country-body">
-        <div className="map-column">
+        {!layerBridge && <div className="map-column">
           {status === 'loading' && <div className="map-placeholder">Loading plants…</div>}
           {status === 'error' && <div className="map-placeholder">Could not load plant data for {country.name}.</div>}
           {status === 'ready' && !focused && <div className="map-placeholder">No map geometry available for {country.name}.</div>}
@@ -366,27 +423,7 @@ function CountryDetail({ iso3, role = 'main', other = null }) {
                   ariaLabel={`Map of ${plural(focused.plants.length, 'power plant')} in ${country.name}, ${partLabel(focused)}. Arrow keys pan, plus and minus zoom, 0 resets, N and P step through plants from largest to smallest, Enter adds the current plant to the phase-out basket.`}
                   onAnnounce={setAnnounce}
                 />
-              {placing && (
-                  <div className="placement-panel" role="dialog" aria-label={`Place ${placing.draft.name}`}>
-                    <p className="placement-title">
-                      <span className="diamond" aria-hidden="true" />
-                      <strong>{placing.draft.name}</strong> · {TECH_BY_KEY.get(placing.draft.tech).label} · {formatMw(placing.draft.mw)}
-                    </p>
-                    <p className={placementCheck && !placementCheck.ok ? 'placement-status is-invalid' : 'placement-status'}>
-                      {!placing.point
-                        ? 'Choose a site on the map'
-                        : placementCheck.ok
-                          ? `${formatLonLat(placing.point)}${placementCheck.offshore ? ' · schematic offshore location' : ''}`
-                          : placementCheck.msg}
-                    </p>
-                    <div className="placement-actions">
-                      <button type="button" className="chip-button" onClick={actions.cancelPlacement}>Cancel</button>
-                      <button type="button" className="chip-button is-primary" disabled={!placementCheck?.ok} onClick={() => actions.confirmPlacement(placementCheck.offshore)}>
-                        Confirm site
-                      </button>
-                    </div>
-                  </div>
-                )}
+                {placementDialog}
               </div>
 
               {others.length > 0 && (
@@ -411,7 +448,7 @@ function CountryDetail({ iso3, role = 'main', other = null }) {
               )}
             </>
           )}
-        </div>
+        </div>}
 
         <aside className="legend-column" aria-label="Legend and data notes">
           <FuelLegend groups={country.groups} totalMw={country.mw} hidden={state.hiddenFuels} onToggle={readOnly ? undefined : actions.toggleFuel} />
@@ -438,7 +475,6 @@ function CountryDetail({ iso3, role = 'main', other = null }) {
             </section>
           )}
           <SizeLegend radius={radius} maxMw={countryMaxMw} shared={!!other} />
-          <AgeLegend country={country} />
           {proposals.length > 0 && (
             <p className="legend-note"><span className="diamond legend-diamond" aria-hidden="true" /> Proposed plant</p>
           )}

@@ -30,7 +30,7 @@
  *   up. (The earlier versor/quaternion drag allowed rotation in every
  *   direction, which tilted the map sideways and disoriented users.)
  * - Wheel / pinch zooms toward the pointer, within limits.
- * - rotateTo() animates to a country with d3.geoInterpolate (great-circle path);
+ * - focusCountry() rotates and zooms to a country with d3.geoInterpolate (great-circle path);
  *   duration scales with angular distance; it jumps instead under reduced motion.
  */
 import * as d3 from 'd3';
@@ -38,10 +38,13 @@ import * as d3 from 'd3';
 const SCALE_EXTENT = [0.85, 8]; // relative to "globe fits the panel"
 const MARGIN = 12;
 
-export function createGlobe(canvas, { features, borders, classOf, colors, callbacks }) {
+export function createGlobe(canvas, { features, land, borders, classOf, colors, callbacks }) {
   const ctx = canvas.getContext('2d');
+  const background = document.createElement('canvas');
+  const baseCtx = background.getContext('2d');
   const projection = d3.geoOrthographic().precision(0.3).clipAngle(90);
   const path = d3.geoPath(projection, ctx);
+  const basePath = d3.geoPath(projection, baseCtx);
   const sphere = { type: 'Sphere' };
   const graticule = d3.geoGraticule10();
 
@@ -68,6 +71,9 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
   let highlight = { main: null, hovered: null, comparison: [] };
   let dragging = false;
   let hatch = null;
+  let baseKey = '';
+  let classesVersion = 0;
+  let frameId = null;
 
   // ---- drawing -----------------------------------------------------------
   function makeHatch() {
@@ -90,43 +96,66 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
   }
 
   function fill(list, style) {
-    ctx.beginPath();
-    for (const f of list) path(f);
-    ctx.fillStyle = style;
-    ctx.fill();
+    baseCtx.beginPath();
+    for (const f of list) basePath(f);
+    baseCtx.fillStyle = style;
+    baseCtx.fill();
+  }
+
+  function drawBase() {
+    const [cx, cy] = projection.translate();
+    const r = projection.scale();
+    const main = highlight.main;
+    const key = [width, height, dpr, r, ...projection.rotate(), main ?? classesVersion].join(',');
+    if (baseKey === key) return;
+    baseKey = key;
+    baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    baseCtx.clearRect(0, 0, width, height);
+
+    if (main) {
+      fill([sphere], colors.ocean);
+      fill(land ? [land] : features, colors.landNeutral);
+      if (byId.has(main)) fill([byId.get(main)], colors.landFocus);
+    } else {
+      const ocean = baseCtx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
+      ocean.addColorStop(0, colors.ocean);
+      ocean.addColorStop(1, colors.oceanShade);
+      fill([sphere], ocean);
+      baseCtx.beginPath();
+      basePath(graticule);
+      baseCtx.strokeStyle = colors.graticule;
+      baseCtx.lineWidth = 0.5;
+      baseCtx.stroke();
+      colors.ramp.forEach((color, i) => fill(buckets[i], color));
+      const noData = buckets[colors.ramp.length];
+      fill(noData, colors.landNoData);
+      fill(noData, hatch);
+    }
+
+    baseCtx.beginPath();
+    basePath(borders);
+    baseCtx.strokeStyle = main ? colors.borderNeutral : colors.borderLand;
+    baseCtx.lineWidth = 0.6;
+    baseCtx.stroke();
+
+    if (!main) {
+      const limb = baseCtx.createRadialGradient(cx, cy, r * 0.65, cx, cy, r);
+      limb.addColorStop(0, 'rgba(28,30,34,0)');
+      limb.addColorStop(1, 'rgba(28,30,34,0.10)');
+      fill([sphere], limb);
+    }
+    baseCtx.beginPath();
+    basePath(sphere);
+    baseCtx.strokeStyle = colors.ruleStrong;
+    baseCtx.lineWidth = 1;
+    baseCtx.stroke();
   }
 
   function draw() {
-    const [cx, cy] = projection.translate();
-    const r = projection.scale();
+    drawBase();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-
-    // Ocean with a soft light from the upper left.
-    const ocean = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
-    ocean.addColorStop(0, colors.ocean);
-    ocean.addColorStop(1, colors.oceanShade);
-    ctx.beginPath();
-    path(sphere);
-    ctx.fillStyle = ocean;
-    ctx.fill();
-
-    ctx.beginPath();
-    path(graticule);
-    ctx.strokeStyle = colors.graticule;
-    ctx.lineWidth = 0.5;
-    ctx.stroke();
-
-    colors.ramp.forEach((color, i) => fill(buckets[i], color));
-    const noData = buckets[colors.ramp.length];
-    fill(noData, colors.landNoData);
-    fill(noData, hatch);
-
-    ctx.beginPath();
-    path(borders);
-    ctx.strokeStyle = colors.borderLand;
-    ctx.lineWidth = 0.6;
-    ctx.stroke();
+    ctx.drawImage(background, 0, 0, width, height);
 
     const { main, hovered, comparison } = highlight;
     const outline = (f, color, width, dash = []) => {
@@ -152,17 +181,15 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
       outline(byId.get(hovered), colors.accentStrong, hovered === main ? 3.5 : 2.5, hovered === main ? [] : [4, 2.5]);
     }
 
-    // Limb darkening: a faint vignette toward the edge of the sphere.
-    const limb = ctx.createRadialGradient(cx, cy, r * 0.65, cx, cy, r);
-    limb.addColorStop(0, 'rgba(28,30,34,0)');
-    limb.addColorStop(1, 'rgba(28,30,34,0.10)');
-    ctx.beginPath();
-    path(sphere);
-    ctx.fillStyle = limb;
-    ctx.fill();
-    ctx.strokeStyle = colors.ruleStrong;
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    callbacks.drawLayers?.({ ctx, projection, width, height, dpr });
+  }
+
+  function scheduleDraw() {
+    if (!width || frameId !== null) return;
+    frameId = requestAnimationFrame(() => {
+      frameId = null;
+      draw();
+    });
   }
 
   // ---- hit testing --------------------------------------------------------
@@ -172,6 +199,8 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
   }
 
   function featureAt([x, y]) {
+    const [cx, cy] = projection.translate();
+    if (Math.hypot(x - cx, y - cy) > projection.scale()) return null;
     const lonLat = projection.invert([x, y]);
     if (!lonLat || Number.isNaN(lonLat[0])) return null;
     const r = projection.rotate();
@@ -195,8 +224,8 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
     .scaleExtent(SCALE_EXTENT)
     .clickDistance(4) // a tiny jitter during a click must not count as a drag
     .on('start', function onStart(event) {
-      d3.select(canvas).interrupt('rotate');
       if (!event.sourceEvent) return;
+      d3.select(canvas).interrupt('rotate');
       dragging = true;
       callbacks.onInteractStart?.();
       anchor(event.sourceEvent, this);
@@ -216,7 +245,7 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
           projection.rotate([l0 + (x - start.pt[0]) * k, Math.max(-90, Math.min(90, p0 - (y - start.pt[1]) * k)), 0]);
         }
       }
-      draw();
+      scheduleDraw();
     })
     .on('end', () => {
       dragging = false;
@@ -230,16 +259,23 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
   canvas.addEventListener('pointermove', (event) => {
     if (dragging || event.pointerType === 'touch') return;
     const pt = d3.pointer(event, canvas);
-    callbacks.onHover(featureAt(pt), event.clientX, event.clientY);
+    const overPlant = callbacks.onLayerHover?.(pt, event.clientX, event.clientY);
+    callbacks.onHover(overPlant ? null : featureAt(pt), event.clientX, event.clientY);
   });
-  canvas.addEventListener('pointerleave', () => callbacks.onHover(null));
+  canvas.addEventListener('pointerleave', () => {
+    callbacks.onLayerHover?.(null);
+    callbacks.onHover(null);
+  });
   canvas.addEventListener('click', (event) => {
-    const id = featureAt(d3.pointer(event, canvas));
+    const point = d3.pointer(event, canvas);
+    if (callbacks.onLayerClick?.(point, event.shiftKey)) return;
+    const id = featureAt(point);
     if (id) callbacks.onSelect(id, { shiftKey: event.shiftKey });
   });
 
   // ---- public API -----------------------------------------------------------
   return {
+    redraw: scheduleDraw,
     resize(w, h) {
       if (!w || !h) return;
       width = w;
@@ -247,38 +283,51 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
       dpr = window.devicePixelRatio || 1;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
+      background.width = canvas.width;
+      background.height = canvas.height;
+      baseKey = '';
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
-      baseScale = Math.min(w, h) / 2 - MARGIN;
+      baseScale = Math.max(1, Math.min(w, h) / 2 - MARGIN);
       projection.translate([w / 2, h / 2]).scale(baseScale * k);
       hatch = makeHatch();
-      draw();
+      scheduleDraw();
     },
     /** New choropleth classes (e.g. another year): (id) => class index or -1. */
     setClasses(fn) {
       bucket(fn);
-      if (width) draw();
+      classesVersion++;
+      if (!highlight.main) scheduleDraw();
     },
     setHighlight(next) {
+      if (next.main === highlight.main && next.hovered === highlight.hovered && next.comparison === highlight.comparison) return;
       highlight = next;
-      if (width) draw();
+      scheduleDraw();
     },
-    /** Rotate so `center` ([lon, lat]) faces the viewer. */
-    rotateTo(center, { animate = true } = {}) {
-      if (!center) return;
+    /** Keep the choropleth and frame the selected country on the same globe. */
+    focusCountry(id, center, { animate = true } = {}) {
       const from = projection.rotate();
       const target = [-center[0], -center[1], 0];
+      const feature = byId.get(id);
+      let targetZoom = id ? 3 : 1;
+      if (feature) {
+        const fit = d3.geoOrthographic().rotate(target).scale(1).translate([0, 0]).clipAngle(90);
+        const [[x0, y0], [x1, y1]] = d3.geoPath(fit).bounds(feature);
+        const fitZoom = Math.min(width * 0.39 / Math.max(-x0, x1), height * 0.39 / Math.max(-y0, y1)) / baseScale;
+        if (Number.isFinite(fitZoom)) targetZoom = Math.max(1.15, Math.min(SCALE_EXTENT[1], fitZoom));
+      }
       sel.interrupt('rotate');
       // The globe moves under a stationary pointer: drop the stale hover.
       callbacks.onHover(null);
       if (!animate) {
         projection.rotate(target);
-        draw();
+        sel.call(zoom.transform, d3.zoomIdentity.scale(targetZoom));
         return;
       }
       const a = [-from[0], -from[1]];
       const ip = d3.geoInterpolate(a, center);
       const gamma = d3.interpolate(from[2], 0); // always 0 now (no roll), kept for safety
+      const zoomAt = d3.interpolate(k, targetZoom);
       // ~0.5 s for neighbours, up to 1.4 s for the far side of the globe.
       const duration = 450 + (d3.geoDistance(a, center) / Math.PI) * 950;
       sel
@@ -288,16 +337,18 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
         .tween('rotate', () => (t) => {
           const [lon, lat] = ip(t);
           projection.rotate([-lon, -lat, gamma(t)]);
-          draw();
+          sel.call(zoom.transform, d3.zoomIdentity.scale(zoomAt(t)));
         });
     },
     /** Keyboard support: rotate by degrees / zoom by a factor. */
     nudge(dLon, dLat) {
+      sel.interrupt('rotate');
       const [l, p, g] = projection.rotate();
       projection.rotate([l + dLon, Math.max(-90, Math.min(90, p + dLat)), g]);
-      draw();
+      scheduleDraw();
     },
     zoomBy(factor) {
+      sel.interrupt('rotate');
       sel.call(zoom.scaleBy, factor);
     },
     /** Country under the centre of the globe (keyboard selection). */
@@ -310,6 +361,7 @@ export function createGlobe(canvas, { features, borders, classOf, colors, callba
       return [rect.left + x, rect.top + y];
     },
     destroy() {
+      if (frameId !== null) cancelAnimationFrame(frameId);
       sel.interrupt('rotate').on('.zoom', null);
     },
   };
