@@ -10,7 +10,7 @@
  * resource value is never substituted (the scenario tests the assumption).
  */
 import { FUEL_BY_KEY } from './fuel.js';
-import { generationForTotals } from './derive.js';
+import { capacityFactor, generationForTotals } from './derive.js';
 
 /**
  * Technologies a proposal can use. `fuel` = fuel group (its colour on the map
@@ -94,9 +94,12 @@ export function planBalance(retired, proposals, owidAt) {
   const R = owidAt('renewablesTwh');
   const F = owidAt('fossilTwh') ?? ['coalTwh', 'oilTwh', 'gasTwh'].reduce((s, k) => s + (owidAt(k) ?? 0), 0);
   const after = G == null ? null : Math.max(0, G - lostTwh + added.twh);
-  // Shares: of the supply still needed. A shortfall must be met by something (imports,
-  // remaining plants, storage), so it stays in the denominator: max(before, after).
-  const basis = G == null ? null : Math.max(G, after);
+  // Shares after the plan: of the supply still NEEDED, i.e. 2017 demand (2017 generation
+  // when demand is missing). A gap must be met by something (imports, remaining plants,
+  // storage), so it stays in the denominator: max(needed, after). Same reference as the
+  // demand gap (D70), so "not covered" and the demand balance always agree.
+  const needed = owidAt('demandTwh') ?? G;
+  const basis = G == null || needed == null ? null : Math.max(needed, after);
   return {
     retiredMw: retired.reduce((s, p) => s + p.mw, 0),
     lost,
@@ -106,6 +109,63 @@ export function planBalance(retired, proposals, owidAt) {
     generation: { before: G, after },
     renewablesShare: G && R != null ? { before: R / G, after: Math.max(0, R - lost.byKind.renewable + added.byKind.renewable) / basis } : null,
     fossilShare: G && F != null ? { before: F / G, after: Math.max(0, F - lost.byKind.fossil + added.byKind.fossil) / basis } : null,
-    gapShare: G ? Math.max(0, G - after) / basis : null, // supply not covered by the plan
+    gapShare: basis ? Math.max(0, needed - after) / basis : null, // demand not covered after the plan
   };
 }
+
+// ---------------------------------------------------------------------------
+// "Add plant to match demand" (D70)
+// ---------------------------------------------------------------------------
+
+/**
+ * Capacity-weighted 2017 capacity factor of a country's fleet for one fuel:
+ * Σ(CF × MW) / Σ MW over plants with a usable 2017 value (reported or WRI
+ * estimate, 0 < CF ≤ 1; impossible values are excluded, not capped).
+ * "Usable" = at least 3 such plants, or plants covering ≥ 25% of that fuel's
+ * capacity; otherwise null (a single small plant is not a fleet).
+ */
+export function fleetCf(plants, fuel) {
+  let cfMw = 0;
+  let mw = 0;
+  let n = 0;
+  let mwAll = 0;
+  for (const p of plants) {
+    if (p.group !== fuel || !(p.mw > 0)) continue;
+    mwAll += p.mw;
+    const cf = capacityFactor(p);
+    if (!cf || cf.outOfRange || cf.value <= 0) continue;
+    cfMw += cf.value * p.mw;
+    mw += p.mw;
+    n++;
+  }
+  if (!n || (n < 3 && mw < 0.25 * mwAll)) return null;
+  return { cf: cfMw / mw, plants: n, share: mw / mwAll };
+}
+
+/**
+ * The capacity factor a demand-matching plant gets, and where it comes from.
+ * Offshore wind: the Potential tab's offshore CF. Others: the country's 2017
+ * fleet (fleetCf), else the technology's labelled scenario assumption.
+ */
+export function matchCf(tech, plants, offshoreCf, countryName) {
+  const t = TECH_BY_KEY.get(tech);
+  if (t.key === 'offshore') return { cf: offshoreCf, kind: 'potential', source: `Potential tab offshore capacity factor (${Math.round(offshoreCf * 100)}%)` };
+  const f = fleetCf(plants, t.fuel);
+  if (f) {
+    const what = t.fuel === 'wind' ? 'wind fleet (onshore + offshore)' : `${FUEL_BY_KEY.get(t.fuel).label.toLowerCase()} fleet`;
+    return { cf: f.cf, kind: 'fleet', source: `${countryName}'s 2017 ${what}, capacity-weighted (${f.plants} plants, ${Math.round(f.share * 100)}% of its capacity)` };
+  }
+  return { cf: t.cf, kind: 'assumption', source: `Scenario assumption (${Math.round(t.cf * 100)}%): no usable 2017 fleet data` };
+}
+
+/**
+ * Annual demand gap after the plan, 2017: demand − (generation − retired + proposed).
+ * null when demand or generation is unavailable.
+ */
+export function demandGap(plan, demand) {
+  if (demand == null || plan.generation.before == null) return null;
+  return { demand, after: plan.generation.after, gap: demand - plan.generation.after };
+}
+
+/** MW needed so that MW × CF × 8,760 h covers `twh` per year. */
+export const mwFor = (twh, cf) => (twh * 1e6) / (cf * 8760);

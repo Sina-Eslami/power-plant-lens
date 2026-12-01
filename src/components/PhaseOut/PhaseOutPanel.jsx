@@ -22,7 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { useData, useOwid, usePlants, useRenewables } from '../../state/data.jsx';
 import { computePotential } from '../../data/potential.js';
-import { TECHNOLOGIES, TECH_BY_KEY, headroom, planBalance, proposalTwh, techColor } from '../../data/plan.js';
+import { TECHNOLOGIES, TECH_BY_KEY, demandGap, headroom, matchCf, mwFor, planBalance, proposalTwh, techColor } from '../../data/plan.js';
 import { FUEL_GROUPS } from '../../data/fuel.js';
 import { REFERENCE_YEAR } from '../../data/derive.js';
 import { useSelection } from '../../state/selection.jsx';
@@ -140,14 +140,20 @@ function PhaseOut({ iso3, presenting }) {
               <dd className="kpi-sub">MW × CF × 8,760 h</dd>
             </div>
             <div className={plan.net < -0.05 ? 'is-shortfall' : ''}>
-              <dt>{plan.net < -0.05 ? 'Shortfall' : plan.net > 0.05 ? 'Surplus' : 'Balance'}</dt>
+              <dt>{plan.net < -0.05 ? 'Output shortfall' : plan.net > 0.05 ? 'Output surplus' : 'Output balance'}</dt>
               <dd>{formatTwh(Math.abs(plan.net) * 1000)}<span className="kpi-unit">/yr</span></dd>
-              <dd className="kpi-sub">{demand ? `${pct(Math.abs(plan.net) / demand)} of ${REFERENCE_YEAR} demand` : ' '}</dd>
+              <dd className="kpi-sub">new vs. retired output</dd>
             </div>
             <div>
               <dt>National generation</dt>
               <dd>{plan.generation.before == null ? '–' : `${formatInt(plan.generation.before)} → ${formatInt(plan.generation.after)}`}<span className="kpi-unit"> TWh</span></dd>
-              <dd className="kpi-sub">{REFERENCE_YEAR} → after the plan</dd>
+              <dd className="kpi-sub">
+                {demand == null || plan.generation.after == null
+                  ? `${REFERENCE_YEAR} → after the plan`
+                  : plan.generation.after < demand - 0.05
+                    ? <span className="kpi-flag-inline">demand {formatInt(demand)} · gap {(demand - plan.generation.after).toFixed(1)}</span>
+                    : `demand ${formatInt(demand)} · covered`}
+              </dd>
             </div>
           </dl>
           {(plan.lost.missing > 0 || plan.lost.capped > 0) && (
@@ -161,6 +167,10 @@ function PhaseOut({ iso3, presenting }) {
         </>
       )}
 
+      {!presenting && (
+        <MatchDemand iso3={iso3} country={country} plants={plants} proposals={proposals} gap={demandGap(plan, demand)} missing={plan.lost.missing}
+          offshoreCf={state.assumptions.offshore.cf} actions={actions} />
+      )}
       {!presenting && <ProposalSection iso3={iso3} proposals={proposals} room={room} placement={state.placement} actions={actions} country={country} />}
 
       {!empty && (
@@ -279,6 +289,56 @@ function PlantFinder({ plants, ids, iso3, actions }) {
   );
 }
 
+/**
+ * "Add plant to match demand" (D70): one choice (technology), one click. The
+ * plant is named automatically, gets an estimated CF (2017 fleet, Potential tab
+ * for offshore, or a labelled assumption) and exactly the MW that covers the
+ * 2017 demand gap left by the plan. It counts at once; a site is optional.
+ */
+function MatchDemand({ iso3, country, plants, proposals, gap, missing, offshoreCf, actions }) {
+  const [tech, setTech] = useState('solar');
+  const est = useMemo(() => matchCf(tech, plants, offshoreCf, country.name), [tech, plants, offshoreCf, country.name]);
+  const t = TECH_BY_KEY.get(tech);
+  const ok = gap != null && gap.gap > 0.005 && est.cf > 0;
+  const mw = ok ? mwFor(gap.gap, est.cf) : null;
+  return (
+    <section className="phaseout-section match-demand" aria-label="Add plant to match demand">
+      <h3 className="legend-title">Match demand</h3>
+      <p className="match-gap">
+        {gap == null
+          ? 'No 2017 demand or generation data for this country'
+          : gap.gap > 0.005
+            ? <>Demand gap <strong>{gap.gap.toFixed(1)} TWh/yr</strong> <span className="muted">(2017 demand {formatInt(gap.demand)} − generation after the plan {formatInt(gap.after)})</span></>
+            : <>No demand gap <span className="muted">(generation after the plan {formatInt(gap.after)} ≥ 2017 demand {formatInt(gap.demand)} TWh)</span></>}
+      </p>
+      <div className="match-row">
+        <select value={tech} onChange={(e) => setTech(e.target.value)} aria-label="Technology of the demand-matching plant">
+          {TECHNOLOGIES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+        </select>
+        <button
+          type="button"
+          className="chip-button is-primary"
+          disabled={!ok}
+          onClick={() => {
+            const n = proposals.filter((p) => p.name.includes('(demand match')).length + 1;
+            actions.addProposal(iso3, { name: `${t.label} (demand match ${n})`, tech, mw: Math.round(mw * 10) / 10, cf: est.cf, cfSource: est.source, cfKind: est.kind });
+          }}
+        >
+          Add plant to match demand
+        </button>
+      </div>
+      {ok && (
+        <p className="legend-note">
+          ≈ <strong>{formatMw(mw)}</strong> at CF {(est.cf * 100).toFixed(1)}% · {est.kind === 'assumption' ? <span className="kpi-flag">{est.source}</span> : est.source}
+        </p>
+      )}
+      {missing > 0 && (
+        <p className="legend-note kpi-flag">⚠ {plural(missing, 'retired plant')} without {REFERENCE_YEAR} generation: the gap uses available records only</p>
+      )}
+    </section>
+  );
+}
+
 /** Proposed new plants: the form, the placement state and the list (D69). */
 function ProposalSection({ iso3, proposals, room, placement, actions, country }) {
   const [tech, setTech] = useState('solar');
@@ -334,7 +394,18 @@ function ProposalSection({ iso3, proposals, room, placement, actions, country })
                 <span className="basket-meta">
                   {tk.label} · {formatMw(p.mw)} · CF {Math.round(p.cf * 100)}% · <strong>{proposalTwh(p).toFixed(2)} TWh/yr</strong>
                   <br />
-                  {formatLonLat([p.lon, p.lat])}{p.offshore ? ' (schematic, offshore)' : ''}
+                  {p.lon == null ? (
+                    <>
+                      <span className="muted">no site yet</span>{' '}
+                      <button type="button" className="link-button" disabled={!!placement}
+                        onClick={() => actions.startPlacement(iso3, { name: p.name, tech: p.tech, mw: p.mw, cf: p.cf }, p.id)}>
+                        Place on map
+                      </button>
+                    </>
+                  ) : (
+                    <>{formatLonLat([p.lon, p.lat])}{p.offshore ? ' (schematic, offshore)' : ''}</>
+                  )}
+                  {p.cfSource && <span className="muted" title={p.cfSource}> · CF: {p.cfKind === 'fleet' ? '2017 fleet' : p.cfKind === 'potential' ? 'Potential tab' : 'assumption'}</span>}
                   {flagged && <span className="kpi-flag" title={`Proposed ${tk.resource === 'solar' ? 'solar' : tk.resource === 'offshore' ? 'offshore wind' : 'onshore wind'} exceeds the estimated headroom (Potential tab)`}> ⚠ above headroom</span>}
                 </span>
                 <button type="button" className="chip-remove" aria-label={`Remove proposal ${p.name}`} onClick={() => actions.removeProposal(iso3, p.id)}>×</button>

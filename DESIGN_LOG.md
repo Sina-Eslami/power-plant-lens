@@ -518,6 +518,18 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
 - **Replaced:** the area-based "Add new solar / onshore wind / offshore wind" controls (D46, D62). Concrete proposals are the one way to add generation, so the solid "new build" land on the map no longer appears; the hatched potential land remains.
 - **Theory:** a what-if workflow (Munzner: *produce* / *derive*; Shneiderman: details on demand, with a reversible scenario and undo via restore). Direct manipulation on the map for location, a form for the attributes, and immediate feedback in linked views (map, KPIs, balance, Potential flags). Flagging instead of blocking keeps the advisor in control of the assumptions.
 
+### D70. "Add plant to match demand"
+- **Request (team):** one choice (technology), one click; the plant is named, given a capacity factor and sized automatically, and counts at once.
+- **Demand gap (2017):** demand − (generation − retired + proposed), from OWID's 2017 demand and generation. The button is disabled when there is no gap or when demand or generation is missing. Retired plants without 2017 generation are flagged ("the gap uses available records only").
+- **Capacity factor**, shown with its source before adding:
+  - Offshore wind: the Potential tab's offshore capacity factor.
+  - Otherwise: the country's **capacity-weighted 2017 fleet CF** for that fuel, Σ(CF × MW) / Σ MW over plants with a usable value (reported or WRI estimate, 0 < CF ≤ 1). It is "usable" with at least 3 such plants or ≥ 25% of the fuel's capacity. GPPD does not split wind, so onshore wind uses the whole wind fleet (labelled).
+  - Otherwise: the technology's default, labelled "scenario assumption".
+- **Capacity** = gap × 10⁶ / (CF × 8,760) MW, so the plant's estimated output covers the gap exactly. Name: "{technology} (demand match n)".
+- **Location optional:** the proposal has no site (lon/lat null) and counts immediately; "Place on map" starts the same placement mode (D69) for that proposal, with the same site rules.
+- **Consistency fix:** after-plan shares and "not covered" now use 2017 *demand* (2017 generation when demand is missing) as the reference, the same as the demand gap. For a 2017 exporter like Germany, a plan that covers demand no longer shows "not covered 8%". The KPIs now name both balances: "Output shortfall/surplus (new vs. retired output)" and "National generation … · demand 592 · gap / covered".
+- **Caveat seen in testing:** WRI's estimated generation gives Germany's 2017 solar fleet a capacity factor of 16.7%, above typical German values (~10–11%). The fleet CF is shown with its source, so the advisor can switch to a manual proposal with their own CF.
+
 ## Explanations removed from UI (for report)
 
 The text below was removed from the interface in D54. It is kept verbatim (with example values for Germany, 2017) for use in the report and presentation.

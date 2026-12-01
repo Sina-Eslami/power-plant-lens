@@ -28,7 +28,8 @@
  *                 UI since proposals replaced it (D69), kept at zero.
  *   tab           active analysis tab ('potential' | 'plants' | 'countries' | 'plan'),
  *                 shared so the map's "Planning" button can open the plan.
- *   proposals     proposed new plants per country { [iso3]: [{ id, name, tech, mw, cf, lon, lat, offshore }] }
+ *   proposals     proposed new plants per country { [iso3]: [{ id, name, tech, mw, cf, lon, lat, offshore, cfSource? }] };
+ *                 lon/lat null = not placed yet (still counts in the plan)
  *   placement     null, or a proposal being placed on the map:
  *                 { iso3, draft: { name, tech, mw, cf }, point: [lon, lat] | null }
  *
@@ -125,7 +126,12 @@ function reducer(state, action) {
     case 'setTab':
       return { ...state, tab: action.tab };
     case 'startPlacement':
-      return { ...state, placement: { iso3: action.iso3, draft: action.draft, point: null } };
+      // proposalId: place an existing (unsited) proposal instead of adding a new one.
+      return { ...state, placement: { iso3: action.iso3, draft: action.draft, point: null, proposalId: action.proposalId ?? null } };
+    case 'addProposal': {
+      const proposal = { id: `p${Date.now().toString(36)}${(proposalSeq++).toString(36)}`, lon: null, lat: null, offshore: false, ...action.proposal };
+      return { ...state, proposals: { ...state.proposals, [action.iso3]: [...(state.proposals[action.iso3] ?? []), proposal] } };
+    }
     case 'setPlacementPoint':
       return state.placement ? { ...state, placement: { ...state.placement, point: action.point } } : state;
     case 'cancelPlacement':
@@ -133,6 +139,10 @@ function reducer(state, action) {
     case 'confirmPlacement': {
       const pl = state.placement;
       if (!pl?.point) return state;
+      if (pl.proposalId) {
+        const list = (state.proposals[pl.iso3] ?? []).map((p) => (p.id === pl.proposalId ? { ...p, lon: pl.point[0], lat: pl.point[1], offshore: !!action.offshore } : p));
+        return { ...state, placement: null, proposals: { ...state.proposals, [pl.iso3]: list } };
+      }
       const proposal = { id: `p${Date.now().toString(36)}${(proposalSeq++).toString(36)}`, ...pl.draft, lon: pl.point[0], lat: pl.point[1], offshore: !!action.offshore };
       return { ...state, placement: null, proposals: { ...state.proposals, [pl.iso3]: [...(state.proposals[pl.iso3] ?? []), proposal] } };
     }
@@ -220,7 +230,9 @@ export function SelectionProvider({ children, isValid = () => true }) {
       toggleFuel: (key) => dispatch({ type: 'toggleFuel', key }),
       setTab: (tab) => dispatch({ type: 'setTab', tab }),
       /** draft: { name, tech, mw, cf } → placement mode on the map of iso3. */
-      startPlacement: (iso3, draft) => dispatch({ type: 'startPlacement', iso3, draft }),
+      startPlacement: (iso3, draft, proposalId) => dispatch({ type: 'startPlacement', iso3, draft, proposalId }),
+      /** A proposal without a site (lon/lat null); counts immediately, placed later. */
+      addProposal: (iso3, proposal) => dispatch({ type: 'addProposal', iso3, proposal }),
       setPlacementPoint: (point) => dispatch({ type: 'setPlacementPoint', point }),
       cancelPlacement: () => dispatch({ type: 'cancelPlacement' }),
       confirmPlacement: (offshore) => dispatch({ type: 'confirmPlacement', offshore }),

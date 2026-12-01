@@ -196,6 +196,7 @@ export function drawProposals(ctx, { proposals, preview, projection, transform, 
   ctx.font = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
   ctx.textBaseline = 'middle';
   for (const p of proposals) {
+    if (p.lon == null) continue; // not placed yet
     const xy = projection([p.lon, p.lat]);
     if (!xy) continue;
     const sx = tx + k * xy[0];

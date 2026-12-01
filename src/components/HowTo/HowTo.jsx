@@ -33,6 +33,7 @@ const SECTIONS = [
       ['Plants', 'choose x, y, size and colour; drag in the plot to brush a group (the map shows it); click a point to add it to the basket'],
       ['Potential', 'sliders set the usable land and density; the map shows that land hatched; proposals above the headroom are flagged'],
       ['Phase-out plan', 'find plants by name or fuel, or retire all of a fuel; “restore” / “restore all” undo'],
+      ['Match demand', 'choose a technology and “Add plant to match demand”: sized to cover the 2017 demand gap; “Place on map” later is optional'],
       ['Proposed plant', 'enter name, technology, MW and capacity factor, “Add plant”, then pan/zoom and click a site; Confirm or Cancel (Esc)'],
       ['ⓘ', 'hover, focus or click for a short explanation'],
       ['Present', 'a clean view of the plan for a screen share'],
