@@ -265,6 +265,12 @@ details.coverage[open] summary { margin-bottom: var(--space-2); }
 
 /* ---- Step 2: resource background ---- */
 .map-country-outline { fill: none; stroke: var(--color-map-focus-edge); stroke-width: 1; }
+.map-river { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.map-river-0 { stroke: #659fc0; stroke-width: 0.75; }
+.map-river-1 { stroke: #267caa; stroke-width: 1.25; }
+.map-river-2 { stroke: #155677; stroke-width: 2; }
+.river-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); list-style: none; padding: 0; margin: var(--space-1) 0; font-size: var(--text-xs); }
+.river-key li { display: flex; align-items: center; gap: var(--space-1); }
 .resource-readout {
   position: absolute;
   left: var(--space-2);

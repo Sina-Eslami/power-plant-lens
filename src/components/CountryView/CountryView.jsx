@@ -19,7 +19,7 @@
  * phase-out basket (T2).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { owidValue, useData, useOwid, usePlants, useRenewables } from '../../state/data.jsx';
+import { owidValue, useData, useOwid, usePlants, useRenewables, useRivers } from '../../state/data.jsx';
 import { RESOURCE_RAMPS } from '../../design/tokens.js';
 import { classBreaks } from './resourceLayer.js';
 import { landPotential, newLandGeneration } from '../../data/potential.js';
@@ -201,6 +201,7 @@ function CountryDetail({ iso3, role = 'main', other = null }) {
   // Resource background (T3): solar PVOUT or wind CF under the plants. Shared state, so
   // the potential view can switch it on and tint the cells its sliders put "in use".
   const layerKey = state.resourceLayer;
+  const { data: rivers, status: riverStatus } = useRivers(layerKey === 'rivers' && meta.riverCountries?.includes(iso3) ? iso3 : null);
   const resource = useMemo(() => {
     const record = layerKey !== 'off' ? renewables?.[layerKey] : null;
     if (!record || !record.table.length) return null;
@@ -294,14 +295,14 @@ function CountryDetail({ iso3, role = 'main', other = null }) {
               </button>
             ))}
           </div>
-          <div className="segmented" role="group" aria-label="Map background: renewable resource">
-            {[['off', 'No background'], ['solar', 'Solar'], ['wind', 'Wind']].map(([k, label]) => (
+          <div className="segmented" role="group" aria-label="Map background layer">
+            {[['off', 'No background'], ['solar', 'Solar'], ['wind', 'Wind'], ['rivers', 'Rivers']].map(([k, label]) => (
               <button
                 key={k}
                 type="button"
                 aria-pressed={layerKey === k}
                 className={layerKey === k ? 'is-on' : ''}
-                disabled={k !== 'off' && !country.hasRenewables}
+                disabled={(k === 'solar' || k === 'wind') && !country.hasRenewables}
                 onClick={() => actions.setResourceLayer(k)}
               >
                 {label}
@@ -349,6 +350,7 @@ function CountryDetail({ iso3, role = 'main', other = null }) {
                 <PlantMap
                   {...boxProps}
                   resource={resource}
+                  rivers={rivers}
                   part={focused}
                   interactive
                   onClickPlant={readOnly ? undefined : onClickPlant}
@@ -395,6 +397,7 @@ function CountryDetail({ iso3, role = 'main', other = null }) {
                         {...boxProps}
                         labels={false}
                         part={part}
+                        rivers={rivers}
                         ariaLabel={`${partLabel(part)}: ${plural(part.plants.length, 'plant')}, ${formatMw(part.mw)}. Press Enter to show in the main map.`}
                         onActivate={() => setFocusKey(part.isMain ? null : part.key)}
                       />
@@ -413,6 +416,27 @@ function CountryDetail({ iso3, role = 'main', other = null }) {
         <aside className="legend-column" aria-label="Legend and data notes">
           <FuelLegend groups={country.groups} totalMw={country.mw} hidden={state.hiddenFuels} onToggle={readOnly ? undefined : actions.toggleFuel} />
           {resource && <ResourceLegend resource={resource} shared={!!other} />}
+          {layerKey === 'rivers' && (
+            <section aria-label="River layer">
+              <h3 className="legend-title">Rivers</h3>
+              {rivers ? (
+                <>
+                  <p className="legend-note">Estimated long-term average flow (m³/s)</p>
+                  <ul className="river-key">
+                    {['10–<100', '100–<1,000', '1,000+'].map((label, level) => (
+                      <li key={label}><svg width="22" height="8" aria-hidden="true"><path d="M1 4H21" className={`map-river map-river-${level}`} /></svg>{label}</li>
+                    ))}
+                  </ul>
+                  <p className="legend-note">Source: <a href="https://www.hydrosheds.org/products/hydrorivers">HydroRIVERS v1.0</a></p>
+                </>
+              ) : (
+                <p className="legend-note" role="status">
+                  {riverStatus === 'loading' ? 'Loading rivers…' : riverStatus === 'error' ? 'River data could not be loaded.'
+                    : meta.riverCountries ? 'No mapped river reaches at or above 10 m³/s here.' : 'HydroRIVERS source files are needed to build this layer.'}
+                </p>
+              )}
+            </section>
+          )}
           <SizeLegend radius={radius} maxMw={countryMaxMw} shared={!!other} />
           <AgeLegend country={country} />
           {proposals.length > 0 && (

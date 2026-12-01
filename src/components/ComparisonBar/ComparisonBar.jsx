@@ -18,7 +18,12 @@ export default function ComparisonBar() {
   return (
     <div className="compare-bar" role="group" aria-label="Country being advised and comparison set">
       <span className="compare-label">Advising</span>
-      <span className="chip is-main" {...hover(state.main)}>{main?.name}</span>
+      <span className="chip is-main" {...hover(state.main)}>
+        {main?.name ?? state.main}
+        <button type="button" className="chip-remove" aria-label={`Deselect ${main?.name ?? state.main} and return to the globe`} onClick={actions.clearMain}>
+          ×
+        </button>
+      </span>
       {state.comparison.length > 0 && <span className="compare-label">compared with</span>}
       <ul className="chips">
         {state.comparison.map((iso3) => (

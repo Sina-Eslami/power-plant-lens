@@ -38,6 +38,7 @@ import { feature as topoFeature } from 'topojson-client';
 import { topology } from 'topojson-server';
 import { FUEL_GROUPS, FOSSIL_KEYS, fuelGroupOf, isKnownFuel } from '../src/data/fuel.js';
 import { REFERENCE_YEAR, generationForTotals } from '../src/data/derive.js';
+import { buildRivers } from './build-rivers.mjs';
 
 const require = createRequire(import.meta.url);
 const isoCountries = require('i18n-iso-countries');
@@ -454,6 +455,8 @@ if (hasRenewables) {
   }
 }
 const renewablesIndex = hasRenewables ? JSON.parse(fs.readFileSync(path.join(RENEWABLES_DIR, 'index.json'), 'utf8')) : null;
+const riverCountries = buildRivers(path.join(ROOT, 'data/HydroRIVERS_v10'), [...featureById.values()], path.join(OUT_DIR, 'rivers'));
+if (riverCountries) console.log(`[data] HydroRIVERS overlays for ${riverCountries.length} countries and territories`);
 
 const all = [...byCountry.values()].flatMap((c) => c.plants);
 write('meta.json', {
@@ -472,6 +475,7 @@ write('meta.json', {
   minPlantMw: Math.min(...all.map((p) => p.mw)),
   referenceYear: REFERENCE_YEAR,
   plantsYearUnknown: all.filter((p) => p.year === null).length,
+  riverCountries,
   owid: {
     dataset: 'Energy dataset',
     publisher: 'Our World in Data',

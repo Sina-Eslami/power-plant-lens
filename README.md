@@ -283,6 +283,12 @@ The solar and wind layers come from two large rasters that are **not in git**. T
    npm run data                                              # merges the new outputs
    ```
 
+### River map layer (optional source files)
+
+Keep the HydroRIVERS v1.0 global `.shp`, `.shx`, and `.dbf` files together in `data/` with the base name `HydroRIVERS_v10`. The usual data build prepares per-country subsets in `public/data/rivers/`. The rest of the dashboard runs without these inputs.
+
+Select **Rivers** above a country map to see reaches with estimated long-term discharge of at least 10 m³/s. The layer shows river flow from [HydroRIVERS](https://www.hydrosheds.org/products/hydrorivers) and uses the dashboard’s country boundaries to clip the lines.
+
 ### Troubleshooting
 | Problem | Fix |
 |---|---|
@@ -306,7 +312,7 @@ The solar and wind layers come from two large rasters that are **not in git**. T
 | Country comparison | hover a row or trend panel to outline that country on the globe (2017) | the same values are in a screen-reader table |
 | Analysis tabs | click Potential / Plants / Countries / Phase-out plan | `Tab` to the tab row, `←` `→` switch tabs |
 | Potential | drag the sliders: the map switches to that resource and tints the best land in use; "reset" restores the sourced defaults | sliders are native range inputs (arrow keys) |
-| Map background | No background / Solar / Wind above the map (switches the plants to Fossil only; No background restores the filter); the value under the pointer appears bottom-left | `Tab` to the buttons |
+| Map background | Choose Solar, Wind, or Rivers above the map. Solar and Wind show a value under the pointer. Rivers use line width and colour to represent estimated discharge. | `Tab` to the buttons |
 | Plant explorer | choose x, y, size and colour in the dropdowns above the plot | native selects |
 | Phase-out plan | "Planning" (map toolbar) opens it; find plants by name or fuel and retire them; "All coal / oil / gas / fossil"; "restore" / "restore all"; proposed plant form → "Add plant" → click a site on the map → Confirm / Cancel (`Esc`); `×` removes a proposal and its marker | form fields and buttons are keyboard accessible | `Tab` to the `×` buttons |
 | Presentation | "Present" (top right) / "Exit presentation" | `Esc` exits |

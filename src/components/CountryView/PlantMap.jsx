@@ -21,7 +21,7 @@
  * density truthful (no inflated high latitudes as in Web Mercator), and centring
  * keeps distortion low for any country, whatever its size or location.
  */
-import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, forwardRef } from 'react';
+import { memo, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, forwardRef } from 'react';
 import * as d3 from 'd3';
 import { useSize } from '../../hooks/useSize.js';
 import { readTokens } from '../../design/tokens.js';
@@ -61,6 +61,7 @@ const PlantMap = forwardRef(function PlantMap(
     part, countryFeature, neighbours, radius, interactive = false, ariaLabel,
     hiddenFuels, basketIds, hoveredId, brushedIds, labels = false,
     resource = null, // { record, ramp, classOf, potShare, newShare, format } or null (only used on the interactive map)
+    rivers = null,
     onHoverPlant, onClickPlant, onActivate, onAnnounce,
     comparison = [], hoveredCountry = null, onHoverCountry, onClickCountry, recentreLabel = 'Recentre',
     proposals = [], placing = false, preview = null, onPlace, // planning (D69): proposed plants and site placement
@@ -71,6 +72,7 @@ const PlantMap = forwardRef(function PlantMap(
   const canvasRef = useRef(null);
   const gRef = useRef(null);
   const outlineRef = useRef(null);
+  const riverClipId = useId();
   const rasterRef = useRef(null);
   const sampleRef = useRef(null);
   const offRef = useRef(null);
@@ -112,6 +114,11 @@ const PlantMap = forwardRef(function PlantMap(
       sphere: path.bounds({ type: 'Sphere' }),
     };
   }, [projection, neighbours, countryFeature, interactive]);
+  const riverPaths = useMemo(() => {
+    if (!projection || !rivers) return null;
+    const path = d3.geoPath(projection);
+    return rivers.map((group) => path(group));
+  }, [projection, rivers]);
 
   // Country hit test: lon/lat bounding boxes first, then the exact polygon test.
   const countryIndex = useMemo(
@@ -412,7 +419,13 @@ const PlantMap = forwardRef(function PlantMap(
       <canvas ref={rasterRef} className="plant-map-canvas" aria-hidden="true" />
       {paths?.country && (
         <svg width={width} height={height} aria-hidden="true" className="plant-map-base">
+          <defs><clipPath id={riverClipId}><path d={paths.country} /></clipPath></defs>
           <g ref={outlineRef}>
+            {riverPaths && <g clipPath={`url(#${riverClipId})`}>
+              {riverPaths.map((d, level) => d && (
+                <path key={level} d={d} className={`map-river map-river-${level}`} vectorEffect="non-scaling-stroke" />
+              ))}
+            </g>}
             <path d={paths.country} className="map-country-outline" vectorEffect="non-scaling-stroke" />
           </g>
         </svg>

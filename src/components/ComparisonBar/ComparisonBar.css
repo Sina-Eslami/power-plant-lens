@@ -21,7 +21,7 @@
   font-weight: var(--weight-medium);
 }
 /* Same outline language as the globe: solid = advised, dashed = comparison. */
-.chip.is-main { box-shadow: inset 0 0 0 2px var(--color-accent); }
+.chip.is-main { padding-right: 4px; box-shadow: inset 0 0 0 2px var(--color-accent); }
 .chip.is-compare { border: 1.5px dashed var(--color-accent); padding-right: 2px; }
 .chip-remove {
   width: 22px;

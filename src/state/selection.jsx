@@ -19,7 +19,7 @@
  *                 filter for every plant view, so they always agree.
  *   presenting    presentation mode (M5): exploratory controls hidden, the
  *                 basket and its impact shown full-screen for a ministry.
- *   resourceLayer 'off' | 'solar' | 'wind': background under the plant map;
+ *   resourceLayer 'off' | 'solar' | 'wind' | 'rivers': background under the plant map;
  *                 also set by the potential view when its sliders are used.
  *   assumptions   potential-calculator settings { solar: {share, density},
  *                 wind: {share, density}, offshore: {cf, floating} }; read by
@@ -73,6 +73,8 @@ let proposalSeq = 0;
 
 function reducer(state, action) {
   switch (action.type) {
+    case 'clearMain':
+      return { ...initialState, basket: state.basket, proposals: state.proposals, assumptions: state.assumptions };
     case 'selectMain':
       if (state.main === action.iso3) return state;
       // A country cannot be both the advised country and its own comparison.
@@ -114,12 +116,12 @@ function reducer(state, action) {
       return { ...state, presenting: action.on, hovered: null, hoveredPlant: null, placement: null };
     case 'setResourceLayer': {
       if (state.resourceLayer === action.layer) return state;
-      const on = action.layer !== 'off';
-      const wasOn = state.resourceLayer !== 'off';
-      // Off → on: remember the filter and show fossil plants only (the comparison the layer exists for).
+      const on = action.layer === 'solar' || action.layer === 'wind';
+      const wasOn = state.resourceLayer === 'solar' || state.resourceLayer === 'wind';
+      // The renewable potential layers start with fossil plants. Rivers retain the existing fleet filters.
       if (on && !wasOn) return { ...state, resourceLayer: action.layer, hiddenFuelsBeforeLayer: state.hiddenFuels, hiddenFuels: NON_FOSSIL };
       // On → off: restore the filter the user had before.
-      if (!on && wasOn) return { ...state, resourceLayer: 'off', hiddenFuels: state.hiddenFuelsBeforeLayer ?? [], hiddenFuelsBeforeLayer: null };
+      if (!on && wasOn) return { ...state, resourceLayer: action.layer, hiddenFuels: state.hiddenFuelsBeforeLayer ?? [], hiddenFuelsBeforeLayer: null };
       return { ...state, resourceLayer: action.layer };
     }
     case 'setAssumption':
@@ -214,6 +216,7 @@ export function SelectionProvider({ children, isValid = () => true }) {
   const actions = useMemo(
     () => ({
       selectMain: (iso3) => dispatch({ type: 'selectMain', iso3 }),
+      clearMain: () => dispatch({ type: 'clearMain' }),
       toggleComparison: (iso3) => dispatch({ type: 'toggleComparison', iso3 }),
       clearComparison: () => dispatch({ type: 'clearComparison' }),
       setHovered: (iso3) => dispatch({ type: 'setHovered', iso3 }),

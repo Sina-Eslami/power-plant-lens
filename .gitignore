@@ -9,6 +9,8 @@ public/data/
 data/*.tif
 data/*.tif.*
 data/*.tiff
+# Raw HydroRIVERS shapefile and its companion files.
+/data/HydroRIVERS_v10.*
 # Python environment for scripts/renewables/
 .venv/
 __pycache__/

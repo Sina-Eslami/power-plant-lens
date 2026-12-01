@@ -163,6 +163,29 @@ export function useOwidMany(isoList) {
 
 const renewablesCache = new Map();
 
+const riversCache = new Map();
+
+export function useRivers(iso3) {
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (!iso3) return undefined;
+    let active = true;
+    if (!riversCache.has(iso3)) {
+      riversCache.set(iso3, getJson(`rivers/${iso3}.json`).catch((error) => {
+        riversCache.delete(iso3);
+        throw error;
+      }));
+    }
+    riversCache.get(iso3).then(
+      (data) => { if (active) setResult({ iso3, data, status: 'ready' }); },
+      () => { if (active) setResult({ iso3, data: null, status: 'error' }); },
+    );
+    return () => { active = false; };
+  }, [iso3]);
+  if (!iso3) return { data: null, status: 'idle' };
+  return result?.iso3 === iso3 ? result : { data: null, status: 'loading' };
+}
+
 /**
  * Solar + wind resource layers and yield tables of one country (made by
  * scripts/renewables/build_renewables.py), loaded on demand and cached.
