@@ -491,6 +491,16 @@ Abbreviations: Q = quantitative, O = ordinal, C = categorical, S = spatial (geog
   - The fossil-share choropleth is shown only on the landing globe; on the map the fossil share is in the hover details and in the Countries tab. Shading neighbours would compete with the plants and the resource layer.
   - Far from the advised country the azimuthal projection distorts strongly, but it is only used to reach a country, not to read it.
 
+### D68. Land in use on the map follows the sliders smoothly
+- **Problem (team):** the hatched potential land moved only in jumps: 2% and 4% of land showed the same region. Cause: the map grid is quantised into 64 levels over the *global* range of the resource (solar 0–7.5 kWh/kWp/day), so one country spans only a few levels (Germany's solar: about 5), and a threshold on the level can only jump from level to level.
+- **Decision:** the map now cuts the land **by area** instead of by value.
+  - Every level above the boundary level is in use, plus the right share of the boundary level's cells, so the highlighted area equals the slider's share of the land.
+  - Within a level, cells are ordered by grid distance to better land (spatial autocorrelation: land next to better land is likely better), with a smooth wave as tie-break. The area therefore grows outward in organic shapes, as the slider moves, instead of as random speckle.
+  - The same cut drives the solid new-build land (Phase-out tab), which therefore always lies inside the hatched potential land.
+  - The ranking is computed once per country when its grid is decoded (a breadth-first search per level, well under 50 ms).
+- **Accuracy:** the *total* area and the numbers (TWh, GW) are exact; they come from the 200-bin yield table at full raster resolution. *Which* cells inside the boundary level are shown is an approximation, because the display grid has no finer values there. Stated here, not in the UI.
+- **Alternative:** re-quantise each country's grid over its own value range in the Python step. It would be finer but still stepped, needs the rasters to rebuild, and gives a 5 MB change to committed data; possible for the final version.
+
 ## Explanations removed from UI (for report)
 
 The text below was removed from the interface in D54. It is kept verbatim (with example values for Germany, 2017) for use in the report and presentation.

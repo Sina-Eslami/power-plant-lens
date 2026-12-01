@@ -34,11 +34,103 @@ function decodeTile(tile) {
 }
 
 const decoded = new WeakMap();
-/** Decoded tiles of one resource record (cached on the record object). */
+/** Decoded tiles of one resource record (cached on the record object), with sub-level ranks (rankCells). */
 export async function decodeResource(record) {
-  if (!decoded.has(record)) decoded.set(record, Promise.all(record.tiles.map(decodeTile)));
+  if (!decoded.has(record)) decoded.set(record, Promise.all(record.tiles.map(decodeTile)).then(rankCells));
   return decoded.get(record);
 }
+
+/*
+ * SMOOTH "BEST LAND FIRST" ON THE MAP (D68)
+ * The grid stores 64 levels over the GLOBAL range, so one country spans only a
+ * few levels (Germany's solar: about 5). A threshold on levels can only jump
+ * from level to level: 2% and 4% of land looked identical. Instead, the land
+ * in use is cut by AREA: all levels above the boundary level, plus the right
+ * share of the boundary level's cells. Within a level the cells are ordered by
+ * grid distance to better land (land next to better land is likely better:
+ * spatial autocorrelation), with a smooth wave as tie-break, so the hatched
+ * area grows outward in organic shapes as the slider moves. Which cells inside
+ * the boundary level are chosen is an approximation; the total area matches.
+ */
+const smoothNoise = (x, y) =>
+  (Math.sin(x * 0.21 + 1.3) + Math.sin(y * 0.17 + 0.7) + Math.sin((x + y) * 0.11 + 2.1) + Math.sin((x - y) * 0.13 + 0.4)) / 8 + 0.5;
+
+function rankCells(tiles) {
+  const areaByCode = new Float64Array(256);
+  const byCode = new Map(); // code → [{ key, w, t, i }]
+  tiles.forEach((t, ti) => {
+    const { w, h, codes } = t;
+    const [, s, , n] = t.b;
+    const rowW = Float64Array.from({ length: h }, (_, r) => Math.cos(((n - ((r + 0.5) / h) * (n - s)) * Math.PI) / 180)); // relative cell area
+    t.sub = new Float32Array(w * h);
+    const dist = new Int32Array(w * h);
+    const present = new Set();
+    for (let i = 0; i < codes.length; i++) if (codes[i] >= 2) present.add(codes[i]);
+    for (const c of present) {
+      // Multi-source BFS over cells of level c, from those touching better land.
+      dist.fill(-1);
+      const queue = [];
+      for (let i = 0; i < codes.length; i++) {
+        if (codes[i] !== c) continue;
+        const r = (i / w) | 0;
+        const col = i - r * w;
+        if ((col > 0 && codes[i - 1] > c) || (col < w - 1 && codes[i + 1] > c) || (r > 0 && codes[i - w] > c) || (r < h - 1 && codes[i + w] > c)) {
+          dist[i] = 0;
+          queue.push(i);
+        }
+      }
+      for (let q = 0; q < queue.length; q++) {
+        const i = queue[q];
+        const r = (i / w) | 0;
+        const col = i - r * w;
+        for (const j of [col > 0 ? i - 1 : -1, col < w - 1 ? i + 1 : -1, r > 0 ? i - w : -1, r < h - 1 ? i + w : -1]) {
+          if (j >= 0 && codes[j] === c && dist[j] < 0) {
+            dist[j] = dist[i] + 1;
+            queue.push(j);
+          }
+        }
+      }
+      if (!byCode.has(c)) byCode.set(c, []);
+      const list = byCode.get(c);
+      for (let i = 0; i < codes.length; i++) {
+        if (codes[i] !== c) continue;
+        const r = (i / w) | 0;
+        const wt = rowW[r];
+        areaByCode[c] += wt;
+        // Unreachable cells (no better land in their patch) come last, ordered by the smooth wave alone.
+        list.push({ key: (dist[i] < 0 ? 1e6 : dist[i]) + 3 * smoothNoise(i - r * w, r), w: wt, t: ti, i });
+      }
+    }
+  });
+  // Within each level: cumulative area share in key order → sub ∈ [0, 1).
+  for (const [c, list] of byCode) {
+    list.sort((a, b) => a.key - b.key);
+    let acc = 0;
+    for (const e of list) {
+      tiles[e.t].sub[e.i] = acc / areaByCode[c];
+      acc += e.w;
+    }
+  }
+  const total = areaByCode.reduce((s, v) => s + v, 0);
+  return Object.assign(tiles, { areaByCode, total });
+}
+
+/**
+ * The cut that puts `share` of the gridded land in use, best land first:
+ * { code, frac } = every level above `code`, plus the first `frac` (by area) of level `code`.
+ */
+export function areaCutoff(tiles, share) {
+  if (share == null || !(share > 0) || !tiles?.total) return null;
+  let need = Math.min(1, share) * tiles.total;
+  for (let c = 255; c >= 2; c--) {
+    const a = tiles.areaByCode[c];
+    if (!a) continue;
+    if (need <= a) return { code: c, frac: need / a };
+    need -= a;
+  }
+  return { code: 2, frac: 1 };
+}
+const inCut = (cut, code, sub) => cut != null && (code > cut.code || (code === cut.code && sub < cut.frac));
 
 /** Code → value in the resource's unit (null for outside / no data). */
 export function codeToValue(code, record) {
@@ -54,6 +146,7 @@ export function sampleScreen(tiles, projection, transform, width, height, step =
   const cols = Math.ceil(width / step);
   const rows = Math.ceil(height / step);
   const codes = new Uint8Array(cols * rows);
+  const subs = new Float32Array(cols * rows);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const [bx, by] = transform.invert([c * step + step / 2, r * step + step / 2]);
@@ -68,12 +161,13 @@ export function sampleScreen(tiles, projection, transform, width, height, step =
         const code = t.codes[tr * t.w + tc];
         if (code) {
           codes[r * cols + c] = code;
+          if (t.sub) subs[r * cols + c] = t.sub[tr * t.w + tc];
           break;
         }
       }
     }
   }
-  return { codes, cols, rows, step, transform };
+  return { codes, subs, cols, rows, step, transform };
 }
 
 const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -81,11 +175,11 @@ const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)
 /**
  * Paint sampled codes into an offscreen canvas (one pixel per block).
  * @param classOf   (value) => class index into ramp
- * @param inUse     optional (value) => 0 | 1 | 2: 1 = inside the estimated potential land (accent
- *                  hatch), 2 = land used by the plan's NEW build (solid accent tint)
+ * @param cuts      { pot, nw } area cut-offs (areaCutoff): pot = the estimated potential land
+ *                  (accent hatch), nw = land used by the plan's NEW build (solid accent tint)
  */
-export function paint(sample, record, { ramp, classOf, noData, accent, inUse }) {
-  const { codes, cols, rows } = sample;
+export function paint(sample, record, { ramp, classOf, noData, accent, cuts }) {
+  const { codes, subs, cols, rows } = sample;
   const off = document.createElement('canvas');
   off.width = cols;
   off.height = rows;
@@ -96,7 +190,7 @@ export function paint(sample, record, { ramp, classOf, noData, accent, inUse }) 
   const ac = hexToRgb(accent);
   // Pre-compute colour per code (≤ 66 codes), so the pixel loop is a lookup.
   const lut = new Array(256).fill(null);
-  const level = new Uint8Array(256);
+  const lutNew = new Array(256).fill(null); // solid accent tint = new build
   for (let code = 1; code < 256; code++) {
     const v = codeToValue(code, record);
     if (code === 1) {
@@ -104,11 +198,12 @@ export function paint(sample, record, { ramp, classOf, noData, accent, inUse }) 
       continue;
     }
     if (v == null) continue;
-    let rgb = rampRgb[classOf(v)];
-    level[code] = inUse ? inUse(v) : 0;
-    if (level[code] === 2) rgb = rgb.map((x, k) => Math.round(x * 0.45 + ac[k] * 0.55)); // solid accent = new build
+    const rgb = rampRgb[classOf(v)];
     lut[code] = rgb;
+    lutNew[code] = rgb.map((x, k) => Math.round(x * 0.45 + ac[k] * 0.55));
   }
+  const pot = cuts?.pot ?? null;
+  const nw = cuts?.nw ?? null;
   const acc = ac;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -118,8 +213,9 @@ export function paint(sample, record, { ramp, classOf, noData, accent, inUse }) 
       let rgb = lut[code];
       // No data: light background with a sparse diagonal hatch (never drawn as a low value).
       if (!rgb) rgb = (r + c) % 4 === 0 ? nd : [250, 249, 246];
+      else if (inCut(nw, code, subs[i])) rgb = lutNew[code];
       // Potential land: accent diagonal hatch over the ramp colour (the ramp stays readable).
-      else if (level[code] === 1 && (r - c) % 3 === 0) rgb = acc;
+      else if ((r - c) % 3 === 0 && inCut(pot, code, subs[i])) rgb = acc;
       img.data[i * 4] = rgb[0];
       img.data[i * 4 + 1] = rgb[1];
       img.data[i * 4 + 2] = rgb[2];

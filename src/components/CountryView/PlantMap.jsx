@@ -27,7 +27,7 @@ import { useSize } from '../../hooks/useSize.js';
 import { readTokens } from '../../design/tokens.js';
 import { R_MAX, fuelColor } from './encoding.js';
 import { drawPlants, plantAt, projectPlants } from './plantLayer.js';
-import { codeToValue, decodeResource, drawLayer, paint, sampleScreen } from './resourceLayer.js';
+import { areaCutoff, codeToValue, decodeResource, drawLayer, paint, sampleScreen } from './resourceLayer.js';
 
 const MAX_ZOOM = 64;
 
@@ -59,7 +59,7 @@ const PlantMap = forwardRef(function PlantMap(
   {
     part, countryFeature, neighbours, radius, interactive = false, ariaLabel,
     hiddenFuels, basketIds, hoveredId, brushedIds, labels = false,
-    resource = null, // { record, ramp, classOf, inUse?, format } or null (only used on the interactive map)
+    resource = null, // { record, ramp, classOf, potShare, newShare, format } or null (only used on the interactive map)
     onHoverPlant, onClickPlant, onActivate, onAnnounce,
     comparison = [], hoveredCountry = null, onHoverCountry, onClickCountry, recentreLabel = 'Recentre',
   },
@@ -187,7 +187,10 @@ const PlantMap = forwardRef(function PlantMap(
   const repaintRef = useRef(() => {});
   repaintRef.current = () => {
     offRef.current = record && sampleRef.current
-      ? paint(sampleRef.current, record, { ramp: resource.ramp, classOf: resource.classOf, noData: colors.hatch, accent: colors.accent, inUse: resource.inUse })
+      ? paint(sampleRef.current, record, {
+        ramp: resource.ramp, classOf: resource.classOf, noData: colors.hatch, accent: colors.accent,
+        cuts: { pot: areaCutoff(tiles, resource.potShare), nw: areaCutoff(tiles, resource.newShare) },
+      })
       : null;
     drawRasterRef.current();
   };
@@ -198,7 +201,7 @@ const PlantMap = forwardRef(function PlantMap(
   };
   // New tiles / projection / size → sample again; new colours or in-use threshold → repaint only.
   useEffect(() => resampleRef.current(), [tiles, projection, width, height]);
-  useEffect(() => repaintRef.current(), [resource?.classOf, resource?.inUse, resource?.ramp]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => repaintRef.current(), [resource?.classOf, resource?.potShare, resource?.newShare, resource?.ramp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function readValue(mx, my) {
     const smp = sampleRef.current;

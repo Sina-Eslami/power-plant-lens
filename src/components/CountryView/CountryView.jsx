@@ -153,15 +153,15 @@ function CountryDetail({ iso3 }) {
     const format = layerKey === 'solar'
       ? (v) => `Solar here: ${formatInt(v * 365)} kWh/kWp/yr`
       : (v) => `Wind here: ${Math.round(v * 100)}% capacity factor`;
-    // Land "in use", best land first: hatched = the estimated POTENTIAL land
-    // (Potential tab), solid accent = land the plan's NEW build uses (Phase-out tab).
+    // Land "in use", best land first, as SHARES of the land (D68): hatched = the estimated
+    // POTENTIAL land (Potential tab), solid accent = land the plan's NEW build uses (Phase-out tab).
+    // The map cuts its grid by area at these shares, so the highlight moves smoothly with the sliders.
     const a = state.assumptions[layerKey];
     const p = landPotential(record, layerKey, a);
     const nb = newLandGeneration(record, layerKey, state.newBuild[layerKey], a.density, null);
-    const tPot = p?.threshold;
-    const tNew = nb.km2 > 0 ? nb.threshold : null;
-    const inUse = tPot == null && tNew == null ? null : (v) => (tNew != null && v >= tNew ? 2 : tPot != null && v >= tPot ? 1 : 0);
-    return { key: layerKey, record, ramp, classOf: breaks.classOf, breaks, format, inUse, used: p, newUsed: nb.km2 > 0 ? nb : null };
+    const potShare = p && p.areaKm2 > 0 ? p.areaKm2 / record.validKm2 : null;
+    const newShare = nb.km2 > 0 ? nb.km2 / record.validKm2 : null;
+    return { key: layerKey, record, ramp, classOf: breaks.classOf, breaks, format, potShare, newShare, used: p, newUsed: nb.km2 > 0 ? nb : null };
   }, [layerKey, renewables, state.assumptions, state.newBuild]);
 
   const yearShare = country.plants ? country.yearKnown / country.plants : 0;
