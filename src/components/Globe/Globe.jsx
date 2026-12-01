@@ -39,7 +39,7 @@ const classOfShare = (v) => (v == null ? -1 : Math.min(SEQ_RAMP.length - 1, Math
 const classLabel = (i) => `${i * CLASS_WIDTH}–${(i + 1) * CLASS_WIDTH}%`;
 
 export default function Globe({ embedded = false, hidden = false, layerBridge }) {
-  const { globeFeatures, globeLand, borders, countryById, fossilShare, meta } = useData();
+  const { globeFeatures, globeLand, borders, featureById, countryById, fossilShare, meta } = useData();
   const { state, actions } = useSelection();
   const reducedMotion = useReducedMotion();
   const wrapRef = useRef(null);
@@ -117,6 +117,7 @@ export default function Globe({ embedded = false, hidden = false, layerBridge })
     const layers = createGlobeLayers(() => globeRef.current?.redraw());
     const globe = createGlobe(canvasRef.current, {
       features: globeFeatures,
+      focusFeatures: featureById,
       land: globeLand,
       borders,
       classOf: (id) => classOfShare(shareRef.current(id)),
@@ -141,7 +142,7 @@ export default function Globe({ embedded = false, hidden = false, layerBridge })
       layers.destroy();
       globe.destroy();
     };
-  }, [globeFeatures, globeLand, borders, layerBridge]);
+  }, [globeFeatures, globeLand, borders, featureById, layerBridge]);
 
   useEffect(() => globeRef.current?.resize(width, height), [width, height]);
   useEffect(() => globeRef.current?.setClasses((id) => classOfShare(shareRef.current(id))), [yearIndex]);

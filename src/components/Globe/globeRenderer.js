@@ -35,10 +35,43 @@
  */
 import * as d3 from 'd3';
 
-const SCALE_EXTENT = [0.85, 8]; // relative to "globe fits the panel"
+const MIN_ZOOM = 0.85;
+const OVERVIEW_MAX_ZOOM = 8;
+const FRAME_FRACTION = 0.78;
 const MARGIN = 12;
 
-export function createGlobe(canvas, { features, land, borders, classOf, colors, callbacks }) {
+function countryFrame(feature, center, width, height) {
+  const project = d3.geoOrthographic().rotate([-center[0], -center[1], 0]).scale(1).translate([0, 0]);
+  const path = d3.geoPath(project);
+  let geometry = feature.geometry;
+  if (geometry.type === 'MultiPolygon') {
+    const polygons = geometry.coordinates.map((coordinates) => ({ type: 'Polygon', coordinates }));
+    const primary = d3.greatest(polygons, d3.geoArea);
+    const [[left, top], [right, bottom]] = path.bounds(primary);
+    const gapLimit = Math.min(0.05, Math.max(0.0035, Math.max(right - left, bottom - top) / 8));
+    // Keep nearby islands, while leaving overseas territories out of the initial framing.
+    const local = polygons.filter((polygon) => {
+      if (polygon === primary) return true;
+      const [[x0, y0], [x1, y1]] = path.bounds(polygon);
+      return Math.hypot(Math.max(left - x1, x0 - right, 0), Math.max(top - y1, y0 - bottom, 0)) <= gapLimit;
+    });
+    geometry = { type: 'MultiPolygon', coordinates: local.map((polygon) => polygon.coordinates) };
+  }
+  // Recenter on the midpoint of the projected bounds while keeping north up.
+  for (let i = 0; i < 4; i++) {
+    const [[left, top], [right, bottom]] = path.bounds(geometry);
+    const midpoint = [(left + right) / 2, (top + bottom) / 2];
+    if (!midpoint.every(Number.isFinite) || Math.hypot(...midpoint) < 1e-8) break;
+    center = project.invert(midpoint);
+    project.rotate([-center[0], -center[1], 0]);
+  }
+  const [[left, top], [right, bottom]] = path.bounds(geometry);
+  const span = Math.max(2 * Math.max(-left, right) / width, 2 * Math.max(-top, bottom) / height);
+  const scale = FRAME_FRACTION / span;
+  return Number.isFinite(scale) && scale > 0 ? { center, scale } : null;
+}
+
+export function createGlobe(canvas, { features, focusFeatures, land, borders, classOf, colors, callbacks }) {
   const ctx = canvas.getContext('2d');
   const background = document.createElement('canvas');
   const baseCtx = background.getContext('2d');
@@ -74,6 +107,8 @@ export function createGlobe(canvas, { features, land, borders, classOf, colors, 
   let baseKey = '';
   let classesVersion = 0;
   let frameId = null;
+  let autoFrame = null;
+  let focusing = false;
 
   // ---- drawing -----------------------------------------------------------
   function makeHatch() {
@@ -221,11 +256,12 @@ export function createGlobe(canvas, { features, land, borders, classOf, colors, 
 
   const zoom = d3
     .zoom()
-    .scaleExtent(SCALE_EXTENT)
+    .scaleExtent([MIN_ZOOM, OVERVIEW_MAX_ZOOM])
     .clickDistance(4) // a tiny jitter during a click must not count as a drag
     .on('start', function onStart(event) {
       if (!event.sourceEvent) return;
       d3.select(canvas).interrupt('rotate');
+      autoFrame = null;
       dragging = true;
       callbacks.onInteractStart?.();
       anchor(event.sourceEvent, this);
@@ -273,11 +309,39 @@ export function createGlobe(canvas, { features, land, borders, classOf, colors, 
     if (id) callbacks.onSelect(id, { shiftKey: event.shiftKey });
   });
 
+  function applyFocus({ id, center }, animate) {
+    const from = projection.rotate();
+    const feature = focusFeatures?.get(id) ?? byId.get(id);
+    const fit = feature?.geometry && countryFrame(feature, center, width, height);
+    const targetCenter = fit?.center ?? center;
+    const targetZoom = fit ? Math.max(MIN_ZOOM, fit.scale / baseScale) : id ? 3 : 1;
+    zoom.scaleExtent([MIN_ZOOM, Math.max(OVERVIEW_MAX_ZOOM, targetZoom * 4)]);
+    sel.interrupt('rotate');
+    callbacks.onHover(null);
+    if (!animate) {
+      projection.rotate([-targetCenter[0], -targetCenter[1], 0]);
+      sel.call(zoom.transform, d3.zoomIdentity.scale(targetZoom));
+      return;
+    }
+    const startCenter = [-from[0], -from[1]];
+    const centerAt = d3.geoInterpolate(startCenter, targetCenter);
+    const zoomAt = d3.interpolateNumber(Math.log(k), Math.log(targetZoom));
+    const duration = 450 + (d3.geoDistance(startCenter, targetCenter) / Math.PI) * 950;
+    focusing = true;
+    sel.transition('rotate').duration(duration).ease(d3.easeCubicInOut)
+      .tween('rotate', () => (t) => {
+        const [lon, lat] = centerAt(t);
+        projection.rotate([-lon, -lat, 0]);
+        sel.call(zoom.transform, d3.zoomIdentity.scale(Math.exp(zoomAt(t))));
+      })
+      .on('end interrupt', () => { focusing = false; });
+  }
+
   // ---- public API -----------------------------------------------------------
   return {
     redraw: scheduleDraw,
     resize(w, h) {
-      if (!w || !h) return;
+      if (!w || !h || (w === width && h === height)) return;
       width = w;
       height = h;
       dpr = window.devicePixelRatio || 1;
@@ -291,6 +355,7 @@ export function createGlobe(canvas, { features, land, borders, classOf, colors, 
       baseScale = Math.max(1, Math.min(w, h) / 2 - MARGIN);
       projection.translate([w / 2, h / 2]).scale(baseScale * k);
       hatch = makeHatch();
+      if (autoFrame) applyFocus(autoFrame, focusing);
       scheduleDraw();
     },
     /** New choropleth classes (e.g. another year): (id) => class index or -1. */
@@ -304,50 +369,21 @@ export function createGlobe(canvas, { features, land, borders, classOf, colors, 
       highlight = next;
       scheduleDraw();
     },
-    /** Keep the choropleth and frame the selected country on the same globe. */
+    /** Frame the selected country on the same movable globe. */
     focusCountry(id, center, { animate = true } = {}) {
-      const from = projection.rotate();
-      const target = [-center[0], -center[1], 0];
-      const feature = byId.get(id);
-      let targetZoom = id ? 3 : 1;
-      if (feature) {
-        const fit = d3.geoOrthographic().rotate(target).scale(1).translate([0, 0]).clipAngle(90);
-        const [[x0, y0], [x1, y1]] = d3.geoPath(fit).bounds(feature);
-        const fitZoom = Math.min(width * 0.39 / Math.max(-x0, x1), height * 0.39 / Math.max(-y0, y1)) / baseScale;
-        if (Number.isFinite(fitZoom)) targetZoom = Math.max(1.15, Math.min(SCALE_EXTENT[1], fitZoom));
-      }
-      sel.interrupt('rotate');
-      // The globe moves under a stationary pointer: drop the stale hover.
-      callbacks.onHover(null);
-      if (!animate) {
-        projection.rotate(target);
-        sel.call(zoom.transform, d3.zoomIdentity.scale(targetZoom));
-        return;
-      }
-      const a = [-from[0], -from[1]];
-      const ip = d3.geoInterpolate(a, center);
-      const gamma = d3.interpolate(from[2], 0); // always 0 now (no roll), kept for safety
-      const zoomAt = d3.interpolate(k, targetZoom);
-      // ~0.5 s for neighbours, up to 1.4 s for the far side of the globe.
-      const duration = 450 + (d3.geoDistance(a, center) / Math.PI) * 950;
-      sel
-        .transition('rotate')
-        .duration(duration)
-        .ease(d3.easeCubicInOut)
-        .tween('rotate', () => (t) => {
-          const [lon, lat] = ip(t);
-          projection.rotate([-lon, -lat, gamma(t)]);
-          sel.call(zoom.transform, d3.zoomIdentity.scale(zoomAt(t)));
-        });
+      autoFrame = id ? { id, center } : null;
+      if (width && height) applyFocus({ id, center }, animate);
     },
     /** Keyboard support: rotate by degrees / zoom by a factor. */
     nudge(dLon, dLat) {
+      autoFrame = null;
       sel.interrupt('rotate');
       const [l, p, g] = projection.rotate();
       projection.rotate([l + dLon, Math.max(-90, Math.min(90, p + dLat)), g]);
       scheduleDraw();
     },
     zoomBy(factor) {
+      autoFrame = null;
       sel.interrupt('rotate');
       sel.call(zoom.scaleBy, factor);
     },
