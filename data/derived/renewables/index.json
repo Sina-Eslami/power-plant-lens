@@ -1,0 +1,144 @@
+{
+ "generated": "2026-11-30",
+ "resources": {
+  "solar": {
+   "file": "PVOUT.tif",
+   "unit": "kWh/kWp/day",
+   "source": "Global Solar Atlas 2.0 (Solargis), PVOUT long-term average of daily totals, data period up to 2025 (file dated 2026-04)",
+   "nativeResolutionDeg": 0.008333333333333333,
+   "rasterSize": [
+    43200,
+    15000
+   ],
+   "latitudeRange": [
+    -60.0,
+    65.0
+   ]
+  },
+  "wind": {
+   "file": "cf_iec2_cog_100m.tif",
+   "unit": "capacity factor (0-1)",
+   "source": "Global Wind Atlas 4.0 (DTU / World Bank), capacity factor IEC class 2 at 100 m (the file carries no version tag; 4.0 is the version current at download, 2026)",
+   "nativeResolutionDeg": 0.002500000000000001,
+   "rasterSize": [
+    144000,
+    57600
+   ],
+   "latitudeRange": [
+    -64.0,
+    80.0
+   ]
+  }
+ },
+ "grid": {
+  "displayMaxCells": 300,
+  "tableMaxCells": 1200,
+  "bins": 200,
+  "clusterGapDeg": 3.0
+ },
+ "countries": 241,
+ "antimeridianSplit": [
+  "ATA",
+  "FJI",
+  "RUS"
+ ],
+ "windNegativeCellsClippedToZero": 1544,
+ "plantsSampled": 34936,
+ "plantsWithoutSiteValue": {
+  "solar": 301,
+  "wind": 2
+ },
+ "seconds": {
+  "countries": 15.2,
+  "plants": 10.1
+ },
+ "outputBytes": {
+  "countries": 4352420,
+  "plantSites": 972158
+ },
+ "partialCoverage": {
+  "solar": [
+   {
+    "iso3": "USA",
+    "name": "United States of America",
+    "coveredShare": 0.936
+   },
+   {
+    "iso3": "SGS",
+    "name": "S. Geo. and the Is.",
+    "coveredShare": 0.978
+   },
+   {
+    "iso3": "SWE",
+    "name": "Sweden",
+    "coveredShare": 0.71
+   },
+   {
+    "iso3": "RUS",
+    "name": "Russia",
+    "coveredShare": 0.477
+   },
+   {
+    "iso3": "NOR",
+    "name": "Norway",
+    "coveredShare": 0.547
+   },
+   {
+    "iso3": "KIR",
+    "name": "Kiribati",
+    "coveredShare": 0.989
+   },
+   {
+    "iso3": "FIN",
+    "name": "Finland",
+    "coveredShare": 0.637
+   },
+   {
+    "iso3": "GRL",
+    "name": "Greenland",
+    "coveredShare": 0.1
+   },
+   {
+    "iso3": "CPV",
+    "name": "Cabo Verde",
+    "coveredShare": 0.743
+   },
+   {
+    "iso3": "CAN",
+    "name": "Canada",
+    "coveredShare": 0.763
+   }
+  ],
+  "wind": [
+   {
+    "iso3": "NOR",
+    "name": "Norway",
+    "coveredShare": 0.98
+   },
+   {
+    "iso3": "GRL",
+    "name": "Greenland",
+    "coveredShare": 0.888
+   },
+   {
+    "iso3": "CAN",
+    "name": "Canada",
+    "coveredShare": 0.988
+   }
+  ]
+ },
+ "noCoverage": {
+  "solar": [
+   "ISL",
+   "ATF",
+   "HMD",
+   "ATA"
+  ],
+  "wind": [
+   "SGS",
+   "ATF",
+   "HMD",
+   "ATA"
+  ]
+ }
+}

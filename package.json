@@ -1,0 +1,32 @@
+{
+  "name": "power-plant-lens",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Interactive D3 dashboard supporting an energy-transition advisor: globe overview, country search and a per-country power plant map.",
+  "engines": {
+    "node": ">=18.18"
+  },
+  "scripts": {
+    "data": "node scripts/build-data.mjs",
+    "predev": "npm run data",
+    "dev": "vite",
+    "prebuild": "npm run data",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "d3": "7.9.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "topojson-client": "3.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "4.7.0",
+    "d3-dsv": "3.0.1",
+    "i18n-iso-countries": "7.14.0",
+    "topojson-server": "3.0.1",
+    "vite": "6.4.6",
+    "world-atlas": "2.0.2"
+  }
+}
