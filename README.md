@@ -497,3 +497,115 @@ The dashboard code was built with **Claude Code (Anthropic, model Claude Opus 5.
 - The AI found the data issues reported above (the Kosovo code, French Guiana coded under two countries, Australia's duplicate ISO code, and plants with coordinates outside their country). They were checked against the raw data.
 
 The team is responsible for reviewing the code and the design rationale before submission.
+
+
+---
+
+## Diagrams, Flow Charts & Wireframes
+
+### 1. End-to-End User Workflow Flowchart
+
+```mermaid
+flowchart TD
+    Start(["Landing: Global 3D Globe"]) --> SelectCountry["Select Advised Country (Click Globe or CountrySearch)"]
+    SelectCountry --> Explore["Exploration Mode: Country Map + Analysis Tabs"]
+
+    Explore --> T1["Tab: Potential (T1, T5) - Adjust solar/wind/offshore assumptions & inspect headroom"]
+    Explore --> T4["Tab: Plants (T4, T2) - Scatterplot + sortable table; brush/hover/filter plants"]
+    Explore --> T3["Tab: Countries (T4, T1) - Benchmark mix, carbon intensity & trends"]
+    Explore --> T2["Tab: Phase-out plan (T2, T5) - Retire plants & propose replacements"]
+
+    SelectCountry -.->|"Shift-click Globe or + compare"| Compare["Add Comparison Country (ComparisonBar)"]
+    Compare -.->|"Toggle Compare Maps (1 country)"| CompareMode["Compare Maps Mode: Side-by-side equal-scale maps"]
+
+    T2 -->|"Click 'Present' button"| PresentMode["Presentation Mode: Clean Map + Impact Summary"]
+    PresentMode -->|"Esc or 'Exit presentation'"| Explore
+```
+
+### 2. Task-to-View & Linked-Interaction Architecture
+
+```mermaid
+flowchart LR
+    subgraph Store["Shared State (selection.jsx)"]
+        S1["main / comparison (ISO3)"]
+        S2["hoveredPlant / brushed"]
+        S3["hiddenFuels / resourceLayer"]
+        S4["basket (retirements) / proposals"]
+        S5["assumptions / presenting / compareMaps"]
+    end
+
+    subgraph Spatial["Spatial Views"]
+        Globe["Globe (T1, T3) - Fossil share luminance, zoom"]
+        Map["CountryView / PlantMap (T2, T3) - Fuel hue, capacity area, solar/wind/river overlays"]
+    end
+
+    subgraph Analytical["AnalysisPanel Tabs"]
+        Pot["PotentialView (T1, T5) - Output vs. potential vs. demand (TWh)"]
+        Scat["PlantScatter + Table (T4, T2) - Multivariate brush & lookup"]
+        Comp["CountryComparison (T4, T1) - Mix & carbon intensity"]
+        Plan["PhaseOutPanel (T2, T5) - Retirements, replacements & energy balance"]
+    end
+
+    Spatial <-->|"Linked hover, brush, filter, basket"| Store
+    Analytical <-->|"Linked assumptions, proposals, tab"| Store
+```
+
+### 3. UI Wireframes (3 App Modes)
+
+#### A. Exploration Mode (Default)
+```text
++-----------------------------------------------------------------------------------+
+| Power Plant Lens | [ComparisonBar: + DEU, BEL] | [CountrySearch] | [HowTo] | [Present]
++---------------------------------------+-------------------------------------------+
+|                                       | [Potential] [Plants] [Countries] [Phase-out]
+|  COUNTRY MAP / GLOBE                  +-------------------------------------------+
+|  (Fossil + Renewables / Solar / Wind  |                                           |
+|   / Rivers overlays)                  |  ACTIVE ANALYSIS TAB                      |
+|                                       |  - Potential: TWh bars + slider controls  |
+|  [o] Capacity-scaled plant circles    |  - Plants: Scatterplot + sortable table   |
+|  < > Proposed replacement diamonds    |  - Countries: Mix & intensity charts      |
+|                                       |  - Phase-out: Basket + proposals + gap    |
+|  [Fuel Legend]  [Size Legend]         |                                           |
+|  [Data-coverage notes]                |                                           |
++---------------------------------------+-------------------------------------------+
+```
+
+#### B. Compare Maps Mode (`compareMaps = true`, 1 comparison country)
+```text
++-----------------------------------------------------------------------------------+
+| Power Plant Lens | [ComparisonBar: DEU (x)] | [CountrySearch] | [HowTo] | [Present]
++-------------------------+-------------------------+-------------------------------+
+|  COMPARISON MAP (DEU)   |  ADVISED MAP (NLD)      |  ANALYSIS PANEL               |
+|  (Read-only, shared     |  (Editable: retire,     |  [Potential][Plants]          |
+|   size & resource scale)|   place proposals)      |  [Countries][Phase-out]       |
++-------------------------+-------------------------+-------------------------------+
+```
+
+#### C. Presentation Mode (`presenting = true`)
+```text
++-----------------------------------------------------------------------------------+
+| Power Plant Lens | Compared with DEU, BEL                     | [Exit presentation]
++---------------------------------------+-------------------------------------------+
+|                                       |  IMPACT OF THE PROPOSAL                   |
+|  CLEAN COUNTRY MAP                    |  - Phase-out KPIs & Energy Balance        |
+|  (Basket & proposed sites highlighted,|  - Renewable Potential Summary            |
+|   exploratory controls hidden)        |                                           |
++---------------------------------------+-------------------------------------------+
+```
+
+### 4. Phase-Out & Replacement Planning Flowchart (Tasks 2 & 5)
+
+```mermaid
+flowchart TD
+    A["Select Fossil Plants to Retire (Click Map or Table -> Basket)"] --> B["Compute Retired Capacity (MW) & Generation (TWh)"]
+    B --> C["Compare Post-Plan Supply vs. 2017 Annual Demand"]
+    C --> D{"Domestic Supply Gap > 0?"}
+    D -->|"Yes"| E["Propose Replacements (Manual or Auto-size to 2017 Gap)"]
+    D -->|"No"| H["Review Annual Energy Balance"]
+    E --> F["Place Proposal on Map (Diamond Marker) or Keep Unplaced"]
+    F --> G{"Exceeds Renewable Headroom?"}
+    G -->|"Yes (Flagged)"| I["Adjust Assumptions (Share/Density) or Reduce/Reallocate Proposals"]
+    I --> G
+    G -->|"No"| H
+    H --> J["Enter Presentation Mode -> Brief Government Officials"]
+```
