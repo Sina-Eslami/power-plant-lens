@@ -6,11 +6,12 @@ public/data/
 # Renewable-resource rasters: large, and their terms forbid redistribution in
 # bulk. Download by hand (see README). Their small derived outputs in
 # data/derived/renewables/ ARE committed, so the app runs without them.
-data/*.tif
-data/*.tif.*
-data/*.tiff
-# Raw HydroRIVERS shapefile and its companion files.
-/data/HydroRIVERS_v10.*
+data/**/*.tif
+data/**/*.tif.*
+data/**/*.tiff
+data/World_PVOUT_GISdata_*/
+# Raw HydroRIVERS shapefile, archive, documentation, and companion files.
+data/HydroRIVERS*
 # Python environment for scripts/renewables/
 .venv/
 __pycache__/
